@@ -8,7 +8,7 @@ import { getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
 import { Avatar } from "@/components/Avatar";
 import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal";
-import { parseExcelOrCsvFile, toTitleCase } from "@/lib/excel-parser";
+import { parseAttendanceText, parseExcelOrCsvFile, toTitleCase, type ParsedStudentItem } from "@/lib/excel-parser";
 import type { StudentWithScore } from "@/types/database";
 
 export default function SiswaListPage() {
@@ -18,6 +18,15 @@ export default function SiswaListPage() {
   const [stageFilter, setStageFilter] = useState("ALL");
   const [showInactive, setShowInactive] = useState(false);
   const [importResult, setImportResult] = useState("");
+
+  // Import Modal (Excel file & Paste text) state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importTab, setImportTab] = useState<"file" | "paste">("file");
+  const [pastedText, setPastedText] = useState("");
+  const [previewStudents, setPreviewStudents] = useState<ParsedStudentItem[]>([]);
+  const [previewClasses, setPreviewClasses] = useState<string[]>([]);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState("");
 
   // Clear All Students (Tahun Ajaran Baru) Modal state
   const [clearAllModalOpen, setClearAllModalOpen] = useState(false);
@@ -197,25 +206,54 @@ export default function SiswaListPage() {
     setModalOpen(false);
   };
 
-  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePasteChange = (text: string) => {
+    setPastedText(text);
+    setImportError("");
+    if (!text.trim()) {
+      setPreviewStudents([]);
+      setPreviewClasses([]);
+      return;
+    }
+    const res = parseAttendanceText(text, classes);
+    setPreviewStudents(res.students);
+    setPreviewClasses(res.classesDetected);
+    if (res.students.length === 0) {
+      setImportError("Belum ada data siswa yang terdeteksi dari teks yang ditempelkan. Pastikan memuat kolom NISN dan Nama.");
+    }
+  };
+
+  const handleModalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImportResult("Membaca dan memproses file Excel / Dapodik...");
+    setImportLoading(true);
+    setImportError("");
     try {
-      const parsed = await parseExcelOrCsvFile(file, classes);
-      if (parsed.students.length === 0) {
-        setImportResult("Tidak ada data siswa yang valid ditemukan dalam file.");
-        return;
+      const res = await parseExcelOrCsvFile(file, classes);
+      if (res.students.length === 0) {
+        setImportError("Tidak ada data siswa yang valid terdeteksi dalam file.");
+      } else {
+        setPreviewStudents(res.students);
+        setPreviewClasses(res.classesDetected);
       }
-      const res = await importStudentsBulk(parsed.students);
-      setImportResult(
-        `Import selesai: ${res.added} siswa baru ditambahkan (${parsed.classesDetected.length} rombel terdeteksi: ${parsed.classesDetected.join(", ")}), ${res.skipped} sudah terdaftar / dilewati.`
-      );
     } catch (err) {
-      setImportResult(`Gagal membaca file: ${err instanceof Error ? err.message : "Format tidak didukung"}`);
+      setImportError(`Gagal membaca file: ${err instanceof Error ? err.message : "Format tidak didukung"}`);
     } finally {
+      setImportLoading(false);
       e.target.value = "";
     }
+  };
+
+  const handleExecuteImport = async () => {
+    if (previewStudents.length === 0) return;
+    setImportLoading(true);
+    setImportError("");
+    const res = await importStudentsBulk(previewStudents);
+    setImportLoading(false);
+    setImportModalOpen(false);
+    setImportResult(`Import sukses: ${res.added} siswa baru berhasil dimasukkan ke sistem (${previewClasses.length} rombel)!`);
+    setPreviewStudents([]);
+    setPreviewClasses([]);
+    setPastedText("");
   };
 
   const activeTotal = students.filter((s) => s.is_active).length;
@@ -241,11 +279,19 @@ export default function SiswaListPage() {
               <Trash2 className="w-3.5 h-3.5" />
               Tahun Ajaran Baru (Reset Siswa)
             </button>
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+            <button
+              onClick={() => {
+                setImportError("");
+                setPreviewStudents([]);
+                setPreviewClasses([]);
+                setPastedText("");
+                setImportModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Import Excel / CSV Dapodik
-              <input type="file" accept=".xlsx,.xls,.csv,.txt" onChange={handleCsvUpload} className="hidden" />
-            </label>
+              Import Excel / Presensi Dapodik
+            </button>
             <button
               onClick={openAddModal}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
@@ -583,6 +629,157 @@ export default function SiswaListPage() {
                 className="py-2.5 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-red-500/20"
               >
                 {clearing ? "Mengosongkan..." : "Ya, Kosongkan Siswa"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Import Modal (File & Paste support) */}
+      {importModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => !importLoading && setImportModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 md:p-7 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-1 border-b border-slate-200">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                  Import Data Siswa (Excel &amp; Dapodik)
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Mendukung file .xlsx, .xls, .csv, atau tempel/copy-paste teks data langsung.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Tabs: Upload File vs Paste Text */}
+            <div className="flex rounded-xl bg-slate-100 p-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setImportTab("file")}
+                className={`flex-1 py-1.5 rounded-lg font-bold text-center transition ${
+                  importTab === "file" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Pilih File Excel / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportTab("paste")}
+                className={`flex-1 py-1.5 rounded-lg font-bold text-center transition ${
+                  importTab === "paste" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Tempel / Paste Teks dari Excel
+              </button>
+            </div>
+
+            {importTab === "file" ? (
+              <div className="space-y-3">
+                <label className="border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-slate-50 hover:bg-blue-50/40 transition">
+                  <Upload className="w-8 h-8 text-blue-600" />
+                  <span className="font-bold text-slate-800 text-center">
+                    Klik untuk memilih file Excel / Presensi
+                  </span>
+                  <span className="text-[11px] text-slate-500 text-center">
+                    Format didukung: <strong>.xlsx, .xls, .csv, .txt</strong>
+                  </span>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv,.txt"
+                    onChange={handleModalFileUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="block font-semibold text-slate-700">
+                  Tempelkan / Paste teks data presensi Excel di sini:
+                </label>
+                <textarea
+                  rows={6}
+                  value={pastedText}
+                  onChange={(e) => handlePasteChange(e.target.value)}
+                  placeholder="Contoh:&#10;Nama Rombel: XI TKJ&#10;1.0,0074890056 / 252610001,AHMAD FARISI,L&#10;2.0,0087645607 / 252610002,AHMAD FAUZAN ADZIM,L..."
+                  className="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] focus:border-blue-600 outline-none leading-relaxed"
+                />
+              </div>
+            )}
+
+            {importError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                {importError}
+              </div>
+            )}
+
+            {/* Live Detection Summary Card */}
+            {previewStudents.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-emerald-950">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-xs text-emerald-800 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
+                    Terdeteksi {previewStudents.length} Siswa Siap Diimpor!
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    {previewClasses.length} Rombel Terdeteksi
+                  </span>
+                </div>
+
+                {previewClasses.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {previewClasses.map((clsName) => (
+                      <span key={clsName} className="px-2 py-0.5 rounded-md bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800">
+                        {clsName}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="max-h-28 overflow-y-auto divide-y divide-emerald-200/60 border border-emerald-200/80 rounded-xl bg-white/70 px-2.5 py-1 text-[11px]">
+                  {previewStudents.slice(0, 6).map((st) => (
+                    <div key={st.nisn} className="py-1 flex items-center justify-between text-slate-700">
+                      <span className="font-bold">{st.full_name}</span>
+                      <span className="font-mono text-slate-500">{st.nisn} ({st.gender})</span>
+                    </div>
+                  ))}
+                  {previewStudents.length > 6 && (
+                    <div className="py-1 text-center font-semibold text-emerald-700 text-[10px]">
+                      + {previewStudents.length - 6} siswa lainnya...
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                disabled={importLoading}
+                onClick={() => setImportModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={importLoading || previewStudents.length === 0}
+                onClick={handleExecuteImport}
+                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-emerald-600/20"
+              >
+                {importLoading ? "Mengimpor..." : `Konfirmasi & Masukkan ${previewStudents.length} Siswa`}
               </button>
             </div>
           </div>

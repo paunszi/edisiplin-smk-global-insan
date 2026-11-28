@@ -994,7 +994,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       for (const item of items) {
         const nisn = item.nisn.trim();
-        const cls = classes.find((c) => c.id === item.class_id);
+        const cls = classes.find((c) => c.id === item.class_id) || classes[0];
         if (!nisn || !cls || existingNisns.has(nisn)) {
           skipped++;
           continue;

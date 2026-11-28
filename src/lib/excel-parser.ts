@@ -25,7 +25,12 @@ function cleanStr(s: string): string {
 /**
  * Finds the best class matching a rombel name or wali kelas name.
  */
-function findMatchingClass(rombelName: string, waliName: string | null, classes: SchoolClass[]): SchoolClass | null {
+export function findMatchingClass(
+  rombelName: string,
+  waliName: string | null,
+  classes: SchoolClass[]
+): SchoolClass | null {
+  if (!classes || classes.length === 0) return null;
   const cleanRombel = cleanStr(rombelName);
 
   // 1. Exact or normalized name match (e.g. "XI TKJ" matches "XI-TKJ")
@@ -43,11 +48,11 @@ function findMatchingClass(rombelName: string, waliName: string | null, classes:
     if (byWali) return byWali;
   }
 
-  return null;
+  return classes[0] || null;
 }
 
 /**
- * Parses attendance / Dapodik text (CSV, TSV, or exported Excel sheet text)
+ * Parses attendance / Dapodik text (CSV, TSV, Semicolon-delimited, or exported Excel sheet text)
  */
 export function parseAttendanceText(
   text: string,
@@ -89,20 +94,21 @@ export function parseAttendanceText(
     }
 
     // Process student row
-    // Format: 1.0,0074890056 / 252610001,AHMAD FARISI,L,...
-    const cols = line.split(/[,\t]/).map((c) => c.trim().replace(/^["']|["']$/g, ""));
+    // Support comma (,), semicolon (;), and tab (\t)
+    const cols = line.split(/[,;\t]/).map((c) => c.trim().replace(/^["']|["']$/g, ""));
 
     if (cols.length >= 3) {
       const col0 = cols[0];
       const col1 = cols[1];
-      const isIndex = /^\d+(\.0)?$/.test(col0);
+      // Index column matches 1, 1.0, 1.00, 1,0
+      const isIndex = /^\d+([.,]\d+)?$/.test(col0);
 
       let nisn = "";
       let nis: string | null = null;
       let rawName = "";
       let rawGender = "L";
 
-      if (isIndex && (col1.includes("/") || /^\d{8,12}$/.test(col1))) {
+      if (isIndex && (col1.includes("/") || /^\d{8,12}$/.test(col1.replace(/\D/g, "")))) {
         if (col1.includes("/")) {
           const parts = col1.split("/").map((x) => x.trim());
           nisn = parts[0];
@@ -112,7 +118,7 @@ export function parseAttendanceText(
         }
         rawName = cols[2];
         rawGender = cols[3] || "L";
-      } else if (cols[0].includes("/") || /^\d{8,12}$/.test(cols[0])) {
+      } else if (cols[0].includes("/") || /^\d{8,12}$/.test(cols[0].replace(/\D/g, ""))) {
         if (cols[0].includes("/")) {
           const parts = cols[0].split("/").map((x) => x.trim());
           nisn = parts[0];
@@ -124,20 +130,22 @@ export function parseAttendanceText(
         rawGender = cols[2] || "L";
       }
 
+      const cleanNisn = nisn.replace(/\D/g, "");
+
       // Valid student row
-      if (nisn && /^\d+$/.test(nisn) && rawName && !/keterangan|nomor|urut|jumlah|tanggal/i.test(rawName)) {
+      if (cleanNisn.length >= 8 && rawName && !/keterangan|nomor|urut|jumlah|tanggal/i.test(rawName)) {
         const fullName = toTitleCase(rawName);
         const gender: "L" | "P" = rawGender.trim().toUpperCase() === "P" ? "P" : "L";
         const assignedClassId = currentClass?.id || classes[0]?.id || "cls-default";
 
-        const existing = studentMap.get(nisn);
+        const existing = studentMap.get(cleanNisn);
         const isGenericRombel = /^wali\s*\d+/i.test(currentRombelName);
 
         // If not seen yet, or if previous was generic wali group and current is a specific class, upgrade!
         if (!existing || (!isGenericRombel && existing)) {
-          studentMap.set(nisn, {
-            nisn,
-            nis,
+          studentMap.set(cleanNisn, {
+            nisn: cleanNisn,
+            nis: nis ? nis.replace(/\D/g, "") || null : null,
             full_name: fullName,
             gender,
             class_id: assignedClassId,
