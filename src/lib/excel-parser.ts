@@ -164,6 +164,50 @@ export function parseAttendanceText(
 }
 
 /**
+ * Dynamically loads SheetJS (XLSX) from CDN in the browser if not already available.
+ * Avoids heavy node dependencies and lockfile mismatch issues on build.
+ */
+async function loadXlsxLibrary(): Promise<any> {
+  if (typeof window !== "undefined" && (window as any).XLSX) {
+    return (window as any).XLSX;
+  }
+  return new Promise((resolve, reject) => {
+    if (typeof document === "undefined") {
+      reject(new Error("File Excel hanya dapat dibaca di sisi browser."));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    script.async = true;
+    script.onload = () => {
+      if ((window as any).XLSX) {
+        resolve((window as any).XLSX);
+      } else {
+        reject(new Error("Gagal menginisialisasi modul XLSX"));
+      }
+    };
+    script.onerror = () => {
+      // Fallback CDN
+      const fallbackScript = document.createElement("script");
+      fallbackScript.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+      fallbackScript.async = true;
+      fallbackScript.onload = () => {
+        if ((window as any).XLSX) {
+          resolve((window as any).XLSX);
+        } else {
+          reject(new Error("Gagal menginisialisasi modul XLSX"));
+        }
+      };
+      fallbackScript.onerror = () => {
+        reject(new Error("Gagal mengunduh parser Excel. Pastikan koneksi internet aktif atau gunakan tab 'Tempel Teks'."));
+      };
+      document.head.appendChild(fallbackScript);
+    };
+    document.head.appendChild(script);
+  });
+}
+
+/**
  * Universal importer for .xlsx, .xls, .csv, and .txt files
  */
 export async function parseExcelOrCsvFile(
@@ -177,7 +221,7 @@ export async function parseExcelOrCsvFile(
   const fileName = file.name.toLowerCase();
 
   if (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) {
-    const XLSX = await import("xlsx");
+    const XLSX = await loadXlsxLibrary();
     const arrayBuffer = await file.arrayBuffer();
     const wb = XLSX.read(arrayBuffer, { type: "array" });
 

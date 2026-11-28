@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Camera, Check, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RotateCcw, ShieldCheck, Shuffle, Trash2, UserPlus, X } from "lucide-react";
 import { useApp } from "@/lib/store";
