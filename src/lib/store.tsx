@@ -367,7 +367,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               s.email.toLowerCase() === authEmail)
         );
         if (!match) {
-          return { ok: false, error: "Username tidak ditemukan atau akun dinonaktifkan. Coba: admin atau avandi." };
+          return { ok: false, error: "Username tidak ditemukan atau akun dinonaktifkan. Gunakan username: admin atau guru." };
         }
         if (!password || password.length < 4) {
           return { ok: false, error: "Masukkan kata sandi (minimal 4 karakter di mode demo)." };
