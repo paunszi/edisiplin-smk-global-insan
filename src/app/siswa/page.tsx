@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, Camera, CheckCircle2, FileSpreadsheet, GraduationCap, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { getDisiplinStage } from "@/lib/disiplin";
@@ -12,6 +13,7 @@ import { parseAttendanceText, parseExcelOrCsvFile, toTitleCase, type ParsedStude
 import type { StudentWithScore } from "@/types/database";
 
 export default function SiswaListPage() {
+  const router = useRouter();
   const { user, loading, students, classes, addStudent, updateStudent, deleteStudent, clearAllStudents, promoteAcademicYear, importStudentsBulk, newStudentIds } = useApp();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
@@ -381,7 +383,7 @@ export default function SiswaListPage() {
                 <th className="px-4 py-3 font-semibold">Wali Kelas</th>
                 <th className="px-4 py-3 font-semibold text-right">Skor</th>
                 <th className="px-4 py-3 font-semibold">Tahapan</th>
-                <th className="px-4 py-3 font-semibold text-right">Aksi</th>
+                <th className="px-4 py-3 font-semibold text-right">{user.role === "admin" ? "Aksi" : ""}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -394,12 +396,17 @@ export default function SiswaListPage() {
                     ? "bg-amber-50 text-amber-800 border-amber-200"
                     : "bg-emerald-50 text-emerald-700 border-emerald-200";
                 return (
-                  <tr key={s.id} className={`hover:bg-slate-50/80 transition ${!s.is_active ? "opacity-55 bg-slate-50" : ""}`}>
+                  <tr
+                    key={s.id}
+                    onClick={() => router.push(`/siswa/${s.nisn}`)}
+                    className={`group hover:bg-blue-50/60 cursor-pointer transition ${!s.is_active ? "opacity-55 bg-slate-50" : ""}`}
+                    title={`Klik untuk membuka profil & riwayat lengkap ${s.full_name}`}
+                  >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={s.full_name} src={s.avatar_url} size="sm" />
                         <div>
-                          <Link href={`/siswa/${s.nisn}`} className="font-bold text-slate-900 hover:text-blue-700 inline-flex items-center gap-1.5 flex-wrap">
+                          <div className="font-bold text-slate-900 group-hover:text-blue-700 transition inline-flex items-center gap-1.5 flex-wrap">
                             {s.full_name}
                             {newStudentIds.includes(s.id) && (
                               <span className="px-1.5 py-0.2 rounded-md bg-emerald-500 text-white font-black text-[10px] tracking-wider animate-pulse">
@@ -407,7 +414,7 @@ export default function SiswaListPage() {
                               </span>
                             )}
                             {!s.is_active && <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[10px]">Nonaktif</span>}
-                          </Link>
+                          </div>
                           <div className="text-[11px] font-mono text-slate-500">{s.nisn} • {s.gender}</div>
                         </div>
                       </div>
@@ -420,29 +427,28 @@ export default function SiswaListPage() {
                         {st.shortLabel}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {user.role === "admin" && (
-                          <>
-                            <button
-                              onClick={() => openEditModal(s)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-200 font-semibold"
-                            >
-                              <Pencil className="w-3 h-3" /> Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteStudent(s)}
-                              title={`Hapus ${s.full_name}`}
-                              className="inline-flex items-center p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-700 hover:border-rose-200"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                        <Link href={`/siswa/${s.nisn}`} className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline ml-1">
-                          Detail <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      {user.role === "admin" ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEditModal(s)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-200 font-semibold transition"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteStudent(s)}
+                            title={`Hapus ${s.full_name}`}
+                            className="inline-flex items-center p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center text-slate-400 group-hover:text-blue-600 transition">
+                          <ArrowRight className="w-4 h-4 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition" />
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
