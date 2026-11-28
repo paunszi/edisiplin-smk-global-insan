@@ -12,6 +12,7 @@ import {
   Download,
   FileText,
   Filter,
+  FileSpreadsheet,
   Printer,
   RotateCcw,
   Search,
@@ -23,6 +24,7 @@ import {
 import { useApp } from "@/lib/store";
 import { formatDateTimeID, getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
+import { loadXlsxLibrary } from "@/lib/excel-parser";
 import { Avatar } from "@/components/Avatar";
 import { EvidenceModal } from "@/components/EvidenceModal";
 import { PrintSpModal } from "@/components/PrintSpModal";
@@ -147,7 +149,7 @@ export default function DashboardPage() {
     return { violationPts, redemptionPts };
   }, [filteredHistoryRecords]);
 
-  const exportHistoryCSV = () => {
+  const exportHistoryExcel = async () => {
     if (filteredHistoryRecords.length === 0) {
       alert("Tidak ada data pada periode ini untuk diekspor.");
       return;
@@ -159,7 +161,7 @@ export default function DashboardPage() {
       "Kelas",
       "Tipe",
       "Kategori",
-      "Judul / Alasan",
+      "Pelanggaran / Penebusan",
       "Poin",
       "Pelapor",
       "Status",
@@ -168,28 +170,50 @@ export default function DashboardPage() {
     const rows = filteredHistoryRecords.map((r) => {
       const stu = studentMap.get(r.student_id);
       return [
-        `"${r.incident_at?.replace("T", " ").slice(0, 16) || "-"}"`,
-        `"${stu?.nisn || "-"}"`,
-        `"${(stu?.full_name || "-").replace(/"/g, '""')}"`,
-        `"${stu?.class_name || "-"}"`,
-        `"${r.record_type === "violation" ? "Pelanggaran (+)" : "Penebusan (-)"}"`,
-        `"${(r.category_snapshot || "-").replace(/"/g, '""')}"`,
-        `"${(r.title_snapshot || "-").replace(/"/g, '""')}"`,
+        r.incident_at?.replace("T", " ").slice(0, 16) || "-",
+        stu?.nisn || "-",
+        stu?.full_name || "-",
+        stu?.class_name || "-",
+        r.record_type === "violation" ? "Pelanggaran (+)" : "Penebusan (-)",
+        r.category_snapshot || "-",
+        r.title_snapshot || "-",
         r.points,
-        `"${(r.reported_by_name || "-").replace(/"/g, '""')}"`,
-        `"${r.status}"`,
-        `"${(r.status_reason || r.notes || "-").replace(/"/g, '""')}"`,
+        r.reported_by_name || "-",
+        r.status,
+        r.status_reason || r.notes || "-",
       ];
     });
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `rekap-disiplin-${periodFilter}-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    try {
+      const XLSX = await loadXlsxLibrary();
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      ws["!cols"] = [
+        { wch: 18 },
+        { wch: 14 },
+        { wch: 28 },
+        { wch: 12 },
+        { wch: 16 },
+        { wch: 20 },
+        { wch: 35 },
+        { wch: 8 },
+        { wch: 22 },
+        { wch: 12 },
+        { wch: 30 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Rekap Kedisiplinan");
+      XLSX.writeFile(wb, `Rekap_Kedisiplinan_SMK_Global_Insan_${periodFilter}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `rekap-disiplin-${periodFilter}-${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
   };
 
   if (loading) {
@@ -686,12 +710,12 @@ export default function DashboardPage() {
 
                 <button
                   type="button"
-                  onClick={exportHistoryCSV}
+                  onClick={exportHistoryExcel}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shadow-xs"
-                  title="Unduh data riwayat yang sedang difilter ke format Excel / CSV"
+                  title="Unduh rekap data riwayat ke file Excel (.xlsx)"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Export CSV Laporan
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Export Excel Laporan
                 </button>
               </div>
 

@@ -38,6 +38,7 @@ export interface Student {
   wali_kelas_name: string;
   parent_phone_wa: string | null;
   avatar_url: string | null;
+  score_reset_at?: string | null;
   is_active: boolean;
 }
 

@@ -20,6 +20,7 @@ export default function PengaturanPage() {
     classes,
     addRule,
     toggleRuleActive,
+    deleteRule,
     addStaff,
     updateStaff,
     deleteStaff,
@@ -586,6 +587,17 @@ export default function PengaturanPage() {
                   </span>
                   <button onClick={() => toggleRuleActive(r.id)} className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-600 hover:bg-slate-50">
                     {r.is_active ? "Nonaktifkan" : "Aktifkan"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Hapus permanen aturan "${r.title}"?`)) {
+                        deleteRule(r.id);
+                      }
+                    }}
+                    title={`Hapus aturan ${r.title}`}
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

@@ -149,6 +149,7 @@ interface AppContextValue {
   updateStudent: (studentId: string, input: UpdateStudentInput) => Promise<{ ok: boolean; error?: string }>;
   deleteStudent: (studentId: string) => Promise<{ ok: boolean; error?: string }>;
   clearAllStudents: () => Promise<{ ok: boolean; error?: string }>;
+  promoteAcademicYear: () => Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }>;
   updateStudentAvatar: (studentId: string, blob: Blob | null, dataUrl: string | null) => Promise<{ ok: boolean; error?: string }>;
   updateStudentPhone: (studentId: string, phone: string) => Promise<void>;
   importStudentsBulk: (items: CreateStudentInput[]) => Promise<{ added: number; skipped: number }>;
@@ -161,6 +162,7 @@ interface AppContextValue {
   // Rules & Warnings
   addRule: (input: CreateRuleInput) => Promise<{ ok: boolean; error?: string }>;
   toggleRuleActive: (ruleId: string) => Promise<void>;
+  deleteRule: (ruleId: string) => Promise<{ ok: boolean; error?: string }>;
   logWarningIssued: (studentId: string, stage: number, actionType: string, scoreSnapshot: number, notes?: string) => Promise<void>;
   resetDemoData: () => void;
   refreshData: () => Promise<void>;
@@ -169,11 +171,18 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 function computeScores(students: Student[], records: PointRecord[]): StudentWithScore[] {
+  const studentResetMap = new Map<string, string | null>(students.map((s) => [s.id, s.score_reset_at || null]));
   const scoreMap = new Map<string, number>();
   const outMap = new Map<string, boolean>();
 
   for (const r of records) {
     if (r.status !== "approved") continue;
+    const resetAt = studentResetMap.get(r.student_id);
+    if (resetAt && r.incident_at < resetAt) {
+      // Catatan pelanggaran/penebusan tahun ajaran sebelumnya:
+      // Tetap tersimpan di buku riwayat digital, namun poin aktif tahun ini mulai dari 0
+      continue;
+    }
     const prev = scoreMap.get(r.student_id) ?? 0;
     const delta = r.record_type === "violation" ? r.points : -r.points;
     scoreMap.set(r.student_id, prev + delta);
@@ -936,6 +945,75 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [user, mode, persistDemo, loadSupabaseData]);
 
+  const promoteAcademicYear = useCallback(async (): Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }> => {
+    if (!user || user.role !== "admin") return { ok: false, countPromoted: 0, countGraduated: 0, error: "Hanya Admin/BK yang berhak melakukan kenaikan kelas." };
+
+    const nowIso = new Date().toISOString();
+    let countPromoted = 0;
+    let countGraduated = 0;
+
+    const updated = rawStudents.map((s) => {
+      let nextGrade: GradeLevel = s.grade_level;
+      let nextClassId = s.class_id;
+      let nextClassName = s.class_name;
+      let nextWali = s.wali_kelas_name;
+      let isActive = s.is_active;
+
+      if (s.grade_level === "X") {
+        nextGrade = "XI";
+        const matched = classes.find((c) => c.grade_level === "XI" && c.major === s.major) ||
+                        classes.find((c) => c.grade_level === "XI");
+        if (matched) {
+          nextClassId = matched.id;
+          nextClassName = matched.name;
+          nextWali = matched.wali_kelas_name;
+        }
+        countPromoted++;
+      } else if (s.grade_level === "XI") {
+        nextGrade = "XII";
+        const matched = classes.find((c) => c.grade_level === "XII" && c.major === s.major) ||
+                        classes.find((c) => c.grade_level === "XII");
+        if (matched) {
+          nextClassId = matched.id;
+          nextClassName = matched.name;
+          nextWali = matched.wali_kelas_name;
+        }
+        countPromoted++;
+      } else if (s.grade_level === "XII") {
+        isActive = false;
+        countGraduated++;
+      }
+
+      return {
+        ...s,
+        grade_level: nextGrade,
+        class_id: nextClassId,
+        class_name: nextClassName,
+        wali_kelas_name: nextWali,
+        is_active: isActive,
+        score_reset_at: nowIso,
+      };
+    });
+
+    if (mode === "supabase") {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return { ok: false, countPromoted: 0, countGraduated: 0, error: "Supabase client tidak siap." };
+      for (const st of updated) {
+        await sb.from("students").update({
+          grade_level: st.grade_level,
+          class_id: st.class_id,
+          is_active: st.is_active,
+        }).eq("id", st.id);
+      }
+      await loadSupabaseData(user);
+      return { ok: true, countPromoted, countGraduated };
+    }
+
+    setRawStudents(updated);
+    persistDemo({ students: updated });
+    return { ok: true, countPromoted, countGraduated };
+  }, [user, mode, rawStudents, classes, persistDemo, loadSupabaseData]);
+
   // Callable by BOTH Admin/BK and Guru so teachers can easily update student photos!
   const updateStudentAvatar = useCallback(
     async (studentId: string, blob: Blob | null, dataUrl: string | null): Promise<{ ok: boolean; error?: string }> => {
@@ -1347,6 +1425,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user, mode, rules, persistDemo, loadSupabaseData]
   );
 
+  const deleteRule = useCallback(
+    async (ruleId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!user || user.role !== "admin") return { ok: false, error: "Khusus Admin/BK." };
+      if (mode === "supabase") {
+        const sb = getSupabaseBrowserClient();
+        if (!sb) return { ok: false, error: "Supabase error." };
+        const { error } = await sb.from("rules").delete().eq("id", ruleId);
+        if (error) return { ok: false, error: error.message };
+        await loadSupabaseData(user);
+        return { ok: true };
+      }
+      const next = rules.filter((r) => r.id !== ruleId);
+      setRules(next);
+      persistDemo({ rules: next });
+      return { ok: true };
+    },
+    [user, mode, rules, persistDemo, loadSupabaseData]
+  );
+
   const logWarningIssued = useCallback(
     async (studentId: string, stage: number, actionType: string, scoreSnapshot: number, notes?: string) => {
       if (!user || user.role !== "admin") return;
@@ -1429,6 +1526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateStudent,
         deleteStudent,
         clearAllStudents,
+        promoteAcademicYear,
         updateStudentAvatar,
         updateStudentPhone,
         importStudentsBulk,
@@ -1439,6 +1537,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addClass,
         addRule,
         toggleRuleActive,
+        deleteRule,
         logWarningIssued,
         resetDemoData,
         refreshData,

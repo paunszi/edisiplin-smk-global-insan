@@ -167,7 +167,7 @@ export function parseAttendanceText(
  * Dynamically loads SheetJS (XLSX) from CDN in the browser if not already available.
  * Avoids heavy node dependencies and lockfile mismatch issues on build.
  */
-async function loadXlsxLibrary(): Promise<any> {
+export async function loadXlsxLibrary(): Promise<any> {
   if (typeof window !== "undefined" && (window as any).XLSX) {
     return (window as any).XLSX;
   }
