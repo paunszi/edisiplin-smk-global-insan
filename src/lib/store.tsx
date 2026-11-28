@@ -127,6 +127,11 @@ interface AppContextValue {
   staffList: StaffProfile[];
   warningLogs: WarningLog[];
   pendingCount: number;
+  // In-session temporary NEW badges & notifications (cleared on refresh)
+  newStudentIds: string[];
+  newStaffIds: string[];
+  recentNotification: { id: string; title: string; message: string; type: "student" | "staff" } | null;
+  clearNotification: () => void;
   // Auth
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   loginDemoAs: (staffId: string) => void;
@@ -202,6 +207,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [records, setRecords] = useState<PointRecord[]>(SEED_DEMO_RECORDS);
   const [staffList, setStaffList] = useState<StaffProfile[]>(SEED_STAFF);
   const [warningLogs, setWarningLogs] = useState<WarningLog[]>(SEED_WARNING_LOGS);
+
+  // In-session temporary NEW badges & left-side notifications (cleared on refresh)
+  const [newStudentIds, setNewStudentIds] = useState<string[]>([]);
+  const [newStaffIds, setNewStaffIds] = useState<string[]>([]);
+  const [recentNotification, setRecentNotification] = useState<{ id: string; title: string; message: string; type: "student" | "staff" } | null>(null);
+
+  const clearNotification = useCallback(() => {
+    setRecentNotification(null);
+  }, []);
 
   const persistDemo = useCallback(
     (next: {
@@ -374,7 +388,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const defaultDemoPasswords: Record<string, string> = {
           admin: "admin123",
           guru: "guru123",
-          bk: "bk123",
+          avandi: "avandi123",
+          siti: "siti123",
+          sri: "sri123",
+          novita: "novita123",
+          zuraida: "zuraida123",
+          alvi: "alvi123",
+          suprihatin: "suprihatin123",
+          ahdi: "ahdi123",
+          moeayas: "moeayas123",
         };
 
         let storedPasswords: Record<string, string> = defaultDemoPasswords;
@@ -387,7 +409,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // ignore
         }
 
-        const expected = storedPasswords[match.username.toLowerCase()] || (match.role === "admin" ? "admin123" : "guru123");
+        const usernameKey = match.username.toLowerCase();
+        const fallbackPw = match.role === "admin" ? "admin123" : `${usernameKey}123`;
+        const expected = storedPasswords[usernameKey] || fallbackPw;
         if (password !== expected) {
           return {
             ok: false,
@@ -774,6 +798,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = [...rawStudents, newStu].sort((a, b) => a.full_name.localeCompare(b.full_name));
       setRawStudents(next);
       persistDemo({ students: next });
+      setNewStudentIds((prev) => [newStu.id, ...prev]);
+      setRecentNotification({
+        id: `notif-${Date.now()}`,
+        title: "Siswa Baru Ditambahkan",
+        message: `${newStu.full_name} (${newStu.nisn}) berhasil ditambahkan ke ${cls.name}.`,
+        type: "student",
+      });
       return { ok: true };
     },
     [user, mode, classes, rawStudents, persistDemo, loadSupabaseData]
@@ -1010,6 +1041,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = [...rawStudents, ...toAdd].sort((a, b) => a.full_name.localeCompare(b.full_name));
       setRawStudents(next);
       persistDemo({ students: next });
+      const addedIds = toAdd.map((s) => s.id);
+      setNewStudentIds((prev) => [...addedIds, ...prev]);
+      setRecentNotification({
+        id: `notif-${Date.now()}`,
+        title: "Import Siswa Berhasil",
+        message: `${toAdd.length} siswa baru berhasil diimpor ke sistem.`,
+        type: "student",
+      });
       return { added: toAdd.length, skipped };
     },
     [user, mode, classes, rawStudents, persistDemo, loadSupabaseData]
@@ -1074,6 +1113,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = [...staffList, newStaff].sort((a, b) => a.full_name.localeCompare(b.full_name));
       setStaffList(next);
       persistDemo({ staffList: next });
+      setNewStaffIds((prev) => [newStaff.id, ...prev]);
+      setRecentNotification({
+        id: `notif-${Date.now()}`,
+        title: "Guru / Admin Baru Ditambahkan",
+        message: `${newStaff.full_name} (@${newStaff.username}) berhasil ditambahkan ke sistem.`,
+        type: "staff",
+      });
       return { ok: true };
     },
     [user, mode, staffList, persistDemo, loadSupabaseData]
@@ -1342,6 +1388,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.localStorage.removeItem(STORAGE_KEY);
       window.localStorage.removeItem("edisiplin_demo_passwords");
     }
+    setNewStudentIds([]);
+    setNewStaffIds([]);
+    setRecentNotification(null);
     setClasses(SEED_CLASSES);
     setRawStudents(SEED_STUDENTS);
     setRules(SEED_RULES);
@@ -1363,6 +1412,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         staffList,
         warningLogs,
         pendingCount,
+        newStudentIds,
+        newStaffIds,
+        recentNotification,
+        clearNotification,
         login,
         loginDemoAs,
         logout,

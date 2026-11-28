@@ -26,9 +26,12 @@ export default function PengaturanPage() {
     resetStaffPassword,
     addClass,
     resetDemoData,
+    newStaffIds,
   } = useApp();
 
   const [tab, setTab] = useState<"staff" | "rules" | "stages">("staff");
+  const [staffFilter, setStaffFilter] = useState<"ALL" | "TKJ" | "TSM" | "BC" | "ADMIN">("ALL");
+  const [filterWaliByMajor, setFilterWaliByMajor] = useState(false);
 
   // New Rule Form
   const [rType, setRType] = useState<RuleType>("violation");
@@ -74,6 +77,31 @@ export default function PengaturanPage() {
   const [clsYear, setClsYear] = useState("2026/2027");
   const [clsWali, setClsWali] = useState("");
   const [clsErr, setClsErr] = useState("");
+
+  const filteredStaffList = useMemo(() => {
+    return staffList.filter((st) => {
+      if (staffFilter === "ADMIN") return st.role === "admin";
+      if (staffFilter === "TKJ") return (st.wali_class && st.wali_class.includes("TKJ")) || /tkj/i.test(st.full_name);
+      if (staffFilter === "TSM") return (st.wali_class && st.wali_class.includes("TSM")) || /tsm/i.test(st.full_name);
+      if (staffFilter === "BC") return (st.wali_class && st.wali_class.includes("BC")) || /bc/i.test(st.full_name);
+      return true;
+    });
+  }, [staffList, staffFilter]);
+
+  const sortedWaliTeachers = useMemo(() => {
+    if (filterWaliByMajor && clsMajor !== "LAINNYA") {
+      const matched = staffList.filter(
+        (st) => (st.wali_class && st.wali_class.includes(clsMajor)) || st.role === "admin"
+      );
+      if (matched.length > 0) return matched;
+    }
+    return [...staffList].sort((a, b) => {
+      const aMatch = a.wali_class?.includes(clsMajor) ? 1 : 0;
+      const bMatch = b.wali_class?.includes(clsMajor) ? 1 : 0;
+      if (bMatch !== aMatch) return bMatch - aMatch;
+      return a.full_name.localeCompare(b.full_name);
+    });
+  }, [staffList, clsMajor, filterWaliByMajor]);
 
   if (loading) return <div className="p-10 text-center text-sm text-slate-500">Memuat pengaturan...</div>;
   if (!user || user.role !== "admin") {
@@ -321,8 +349,57 @@ export default function PengaturanPage() {
               </button>
             </div>
 
+            {/* Filter Pills for Teachers (TKJ, TSM, BC, Admin) */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+              <button
+                type="button"
+                onClick={() => setStaffFilter("ALL")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  staffFilter === "ALL" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Semua ({staffList.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffFilter("TKJ")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  staffFilter === "TKJ" ? "bg-blue-700 text-white shadow-xs" : "text-blue-700 hover:bg-blue-100"
+                }`}
+              >
+                Guru TKJ
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffFilter("TSM")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  staffFilter === "TSM" ? "bg-amber-600 text-white shadow-xs" : "text-amber-800 hover:bg-amber-100"
+                }`}
+              >
+                Guru TSM
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffFilter("BC")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  staffFilter === "BC" ? "bg-purple-700 text-white shadow-xs" : "text-purple-800 hover:bg-purple-100"
+                }`}
+              >
+                Guru BC
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffFilter("ADMIN")}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  staffFilter === "ADMIN" ? "bg-emerald-700 text-white shadow-xs" : "text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                Admin / BK
+              </button>
+            </div>
+
             <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden text-xs">
-              {staffList.map((st) => (
+              {filteredStaffList.map((st) => (
                 <div
                   key={st.id}
                   className={`px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 ${!st.is_active ? "opacity-50 bg-slate-50" : ""}`}
@@ -330,8 +407,13 @@ export default function PengaturanPage() {
                   <div className="flex items-center gap-3">
                     <Avatar name={st.full_name} src={st.avatar_url} size="md" variant="staff" />
                     <div>
-                      <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                         {st.full_name}
+                        {newStaffIds.includes(st.id) && (
+                          <span className="px-1.5 py-0.2 rounded-md bg-emerald-500 text-white font-black text-[10px] tracking-wider animate-pulse">
+                            NEW
+                          </span>
+                        )}
                         {!st.is_active && <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[10px]">Nonaktif</span>}
                       </div>
                       <div className="text-[11px] text-slate-500">
@@ -408,6 +490,16 @@ export default function PengaturanPage() {
                   <option value="LAINNYA">Lainnya</option>
                 </select>
               </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                <span>Wali Kelas:</span>
+                <button
+                  type="button"
+                  onClick={() => setFilterWaliByMajor(!filterWaliByMajor)}
+                  className="text-blue-700 hover:underline font-semibold"
+                >
+                  {filterWaliByMajor ? `Tampilkan Semua Guru` : `Sortir Khusus ${clsMajor}`}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={clsYear}
@@ -415,12 +507,18 @@ export default function PengaturanPage() {
                   placeholder="2026/2027"
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
                 />
-                <input
+                <select
                   value={clsWali}
                   onChange={(e) => setClsWali(e.target.value)}
-                  placeholder="Wali Kelas (opsional, misal: Guru Kelas)"
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
-                />
+                >
+                  <option value="">Wali Kelas...</option>
+                  {sortedWaliTeachers.map((st) => (
+                    <option key={st.id} value={st.full_name}>
+                      {st.full_name}
+                    </option>
+                  ))}
+                </select>
               </div>
               {clsErr && <div className="text-rose-700 font-semibold">{clsErr}</div>}
               <button type="submit" className="w-full py-1.5 rounded-lg bg-blue-700 text-white font-bold hover:bg-blue-800">

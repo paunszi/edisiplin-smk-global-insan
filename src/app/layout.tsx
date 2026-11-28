@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
 import { Navbar } from "@/components/Navbar";
+import { NotificationToast } from "@/components/NotificationToast";
 
 export const metadata: Metadata = {
   title: "E-Disiplin — SMK Global Insan Tangerang",
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
             {children}
           </main>
+          <NotificationToast />
           <footer className="no-print border-t border-slate-200 bg-white py-4 px-4 text-center text-xs text-slate-500">
             SMK Global Insan Tangerang • Religius • Disiplin • Berkarakter • Berprestasi • Berdaya Saing
           </footer>

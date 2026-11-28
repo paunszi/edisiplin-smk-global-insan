@@ -2,25 +2,17 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Camera, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
 import { Avatar } from "@/components/Avatar";
 import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal";
+import { parseExcelOrCsvFile, toTitleCase } from "@/lib/excel-parser";
 import type { StudentWithScore } from "@/types/database";
 
-function toTitleCase(input: string): string {
-  return input
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}
-
 export default function SiswaListPage() {
-  const { user, loading, students, classes, addStudent, updateStudent, deleteStudent, clearAllStudents, importStudentsBulk } = useApp();
+  const { user, loading, students, classes, addStudent, updateStudent, deleteStudent, clearAllStudents, importStudentsBulk, newStudentIds } = useApp();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
@@ -208,50 +200,22 @@ export default function SiswaListPage() {
   const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    const lines = text.split(/\r?\n/);
-
-    let currentClassId: string | null = null;
-    let isKelasUtama = true;
-    const toImport: { nisn: string; nis: string | null; full_name: string; gender: "L" | "P"; class_id: string; parent_phone_wa: null }[] = [];
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
-
-      if (line.includes("Jenis Rombel:")) {
-        isKelasUtama = line.includes("Kelas Utama");
-        const match = line.match(/Nama Rombel:\s*([^,-]+)/i);
-        if (match) {
-          const rombelName = match[1].trim().toLowerCase();
-          const foundCls = classes.find((c) => c.name.toLowerCase() === rombelName);
-          currentClassId = foundCls?.id || null;
-        }
-        continue;
+    setImportResult("Membaca dan memproses file Excel / Dapodik...");
+    try {
+      const parsed = await parseExcelOrCsvFile(file, classes);
+      if (parsed.students.length === 0) {
+        setImportResult("Tidak ada data siswa yang valid ditemukan dalam file.");
+        return;
       }
-
-      if (!isKelasUtama) continue;
-      const cols = line.split(",").map((c) => c.trim());
-      if (cols.length >= 4 && /^\d+(\.0)?$/.test(cols[0]) && cols[1].includes("/")) {
-        const [nisnRaw, nisRaw] = cols[1].split("/").map((x) => x.trim());
-        const name = toTitleCase(cols[2]);
-        const gender = cols[3].toUpperCase() === "P" ? "P" : "L";
-        if (nisnRaw && name && (currentClassId || classes[0]?.id)) {
-          toImport.push({
-            nisn: nisnRaw,
-            nis: nisRaw || null,
-            full_name: name,
-            gender,
-            class_id: currentClassId || classes[0].id,
-            parent_phone_wa: null,
-          });
-        }
-      }
+      const res = await importStudentsBulk(parsed.students);
+      setImportResult(
+        `Import selesai: ${res.added} siswa baru ditambahkan (${parsed.classesDetected.length} rombel terdeteksi: ${parsed.classesDetected.join(", ")}), ${res.skipped} sudah terdaftar / dilewati.`
+      );
+    } catch (err) {
+      setImportResult(`Gagal membaca file: ${err instanceof Error ? err.message : "Format tidak didukung"}`);
+    } finally {
+      e.target.value = "";
     }
-
-    const res = await importStudentsBulk(toImport);
-    setImportResult(`Import selesai: ${res.added} siswa baru ditambahkan, ${res.skipped} sudah ada / dilewati.`);
-    e.target.value = "";
   };
 
   const activeTotal = students.filter((s) => s.is_active).length;
@@ -278,9 +242,9 @@ export default function SiswaListPage() {
               Tahun Ajaran Baru (Reset Siswa)
             </button>
             <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-              <Upload className="w-3.5 h-3.5" />
-              Import CSV Dapodik
-              <input type="file" accept=".csv,.txt" onChange={handleCsvUpload} className="hidden" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              Import Excel / CSV Dapodik
+              <input type="file" accept=".xlsx,.xls,.csv,.txt" onChange={handleCsvUpload} className="hidden" />
             </label>
             <button
               onClick={openAddModal}
@@ -372,9 +336,14 @@ export default function SiswaListPage() {
                       <div className="flex items-center gap-2.5">
                         <Avatar name={s.full_name} src={s.avatar_url} size="sm" />
                         <div>
-                          <Link href={`/siswa/${s.nisn}`} className="font-bold text-slate-900 hover:text-blue-700">
+                          <Link href={`/siswa/${s.nisn}`} className="font-bold text-slate-900 hover:text-blue-700 inline-flex items-center gap-1.5 flex-wrap">
                             {s.full_name}
-                            {!s.is_active && <span className="ml-1.5 px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[10px]">Nonaktif</span>}
+                            {newStudentIds.includes(s.id) && (
+                              <span className="px-1.5 py-0.2 rounded-md bg-emerald-500 text-white font-black text-[10px] tracking-wider animate-pulse">
+                                NEW
+                              </span>
+                            )}
+                            {!s.is_active && <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[10px]">Nonaktif</span>}
                           </Link>
                           <div className="text-[11px] font-mono text-slate-500">{s.nisn} • {s.gender}</div>
                         </div>

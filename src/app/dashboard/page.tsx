@@ -780,7 +780,7 @@ export default function DashboardPage() {
                   <option value="approved">Disetujui BK</option>
                   <option value="pending">Menunggu Verifikasi BK</option>
                   <option value="rejected">Ditolak BK</option>
-                  <option value="voided">Dibatalkan (Void)</option>
+                  <option value="voided">Dihapus / Dibatalkan</option>
                 </select>
               </div>
             </div>
@@ -889,9 +889,9 @@ export default function DashboardPage() {
                             onClick={() => handleVoidApproved(r.id)}
                             disabled={busyId === r.id}
                             className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 transition"
-                            title="Batalkan / Void catatan ini jika salah input"
+                            title="Hapus / batalkan catatan poin ini jika salah input"
                           >
-                            Batalkan (Void)
+                            Hapus / Batalkan
                           </button>
                         )}
                         {r.status === "pending" && (

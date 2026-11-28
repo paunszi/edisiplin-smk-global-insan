@@ -158,7 +158,7 @@ export default function StudentProfilePage() {
   };
 
   const handleVoid = async (rec: PointRecord) => {
-    const reason = window.prompt("Masukkan alasan pembatalan (Void) untuk jejak audit:", "Kesalahan input / banding disetujui");
+    const reason = window.prompt("Masukkan alasan penghapusan / pembatalan catatan poin:", "Kesalahan input / klarifikasi guru");
     if (!reason) return;
     await voidPointRecord(rec.id, reason);
   };
@@ -420,9 +420,9 @@ export default function StudentProfilePage() {
                       <button
                         onClick={() => handleVoid(rec)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-500 hover:text-rose-700 hover:border-rose-200"
-                        title="Batalkan catatan tanpa menghapus audit trail"
+                        title="Hapus / batalkan catatan poin ini"
                       >
-                        <Ban className="w-3.5 h-3.5" /> Void
+                        <Trash2 className="w-3.5 h-3.5" /> Hapus
                       </button>
                     )}
                   </div>
