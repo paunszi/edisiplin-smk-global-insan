@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Camera, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
@@ -20,12 +20,18 @@ function toTitleCase(input: string): string {
 }
 
 export default function SiswaListPage() {
-  const { user, loading, students, classes, addStudent, updateStudent, deleteStudent, importStudentsBulk } = useApp();
+  const { user, loading, students, classes, addStudent, updateStudent, deleteStudent, clearAllStudents, importStudentsBulk } = useApp();
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
   const [showInactive, setShowInactive] = useState(false);
   const [importResult, setImportResult] = useState("");
+
+  // Clear All Students (Tahun Ajaran Baru) Modal state
+  const [clearAllModalOpen, setClearAllModalOpen] = useState(false);
+  const [confirmKeyword, setConfirmKeyword] = useState("");
+  const [clearing, setClearing] = useState(false);
+  const [clearErr, setClearErr] = useState("");
 
   // Add / Edit Student Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -141,6 +147,20 @@ export default function SiswaListPage() {
     setModalOpen(false);
   };
 
+  const handleExecuteClearAll = async () => {
+    if (confirmKeyword.trim() !== "KOSONGKAN") return;
+    setClearing(true);
+    setClearErr("");
+    const res = await clearAllStudents();
+    setClearing(false);
+    if (!res.ok) {
+      setClearErr(res.error || "Gagal mengosongkan data siswa.");
+      return;
+    }
+    setClearAllModalOpen(false);
+    setImportResult("Seluruh data siswa & riwayat berhasil dikosongkan untuk persiapan Tahun Ajaran Baru.");
+  };
+
   const handleSaveStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErr("");
@@ -245,6 +265,18 @@ export default function SiswaListPage() {
         </div>
         {user.role === "admin" && (
           <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                setConfirmKeyword("");
+                setClearErr("");
+                setClearAllModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+              title="Kosongkan seluruh data siswa untuk tahun ajaran baru"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Tahun Ajaran Baru (Reset Siswa)
+            </button>
             <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
               Import CSV Dapodik
@@ -513,6 +545,79 @@ export default function SiswaListPage() {
           onCancel={() => setDeleteTarget(null)}
           onConfirm={confirmDeleteStudent}
         />
+      )}
+
+      {clearAllModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !clearing && setClearAllModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-red-200 shadow-2xl max-w-md w-full p-6 md:p-7 text-center space-y-4"
+          >
+            <div className="w-14 h-14 mx-auto rounded-full bg-red-100 border border-red-300 flex items-center justify-center text-red-600">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+
+            <div className="space-y-1">
+              <h2 className="text-xl md:text-2xl font-black text-red-600 tracking-tight uppercase">
+                PERINGATAN TAHUN AJARAN BARU
+              </h2>
+              <p className="text-xs font-semibold text-slate-500">
+                Kosongkan seluruh data siswa &amp; riwayat pelanggaran
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-left space-y-2 text-xs text-rose-900 leading-relaxed">
+              <p className="font-bold">Perhatian Penting:</p>
+              <ul className="list-disc list-inside space-y-1 text-[11px] text-rose-800">
+                <li>Seluruh data siswa aktif/nonaktif ({students.length} siswa) akan <strong>DIHAPUS</strong>.</li>
+                <li>Seluruh riwayat poin pelanggaran dan surat peringatan akan <strong>DIRESET</strong>.</li>
+                <li>Daftar kelas dan akun Guru/Admin <strong>tetap aman tersimpan</strong>.</li>
+                <li>Setelah dikosongkan, Anda dapat mengimpor data siswa baru via format Dapodik / CSV.</li>
+              </ul>
+            </div>
+
+            <div className="space-y-2 text-left">
+              <label className="block text-xs font-bold text-slate-700">
+                Ketik kata <span className="font-mono text-red-600 select-all font-black">KOSONGKAN</span> untuk konfirmasi:
+              </label>
+              <input
+                type="text"
+                value={confirmKeyword}
+                onChange={(e) => setConfirmKeyword(e.target.value)}
+                placeholder="Ketik KOSONGKAN di sini..."
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono text-xs font-bold tracking-wider text-center focus:border-red-600 outline-none"
+              />
+            </div>
+
+            {clearErr && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {clearErr}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setClearAllModalOpen(false)}
+                className="py-2.5 px-4 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={clearing || confirmKeyword.trim() !== "KOSONGKAN"}
+                onClick={handleExecuteClearAll}
+                className="py-2.5 px-4 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-red-500/20"
+              >
+                {clearing ? "Mengosongkan..." : "Ya, Kosongkan Siswa"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -35,7 +35,7 @@ function CatatFormInner() {
 
   const [selectedRuleId, setSelectedRuleId] = useState<string>("");
   const [customTitle, setCustomTitle] = useState("");
-  const [customPoints, setCustomPoints] = useState<number>(15);
+  const [customPoints, setCustomPoints] = useState<string>("15");
   const [notes, setNotes] = useState("");
   const [incidentAt, setIncidentAt] = useState(() => {
     const now = new Date();
@@ -77,7 +77,7 @@ function CatatFormInner() {
     );
   }
 
-  const deltaPoints = isCustom ? Math.max(0, Number(customPoints) || 0) : chosenRule?.points ?? 0;
+  const deltaPoints = isCustom ? Math.max(0, parseInt(customPoints, 10) || 0) : chosenRule?.points ?? 0;
   const isInstantOut = !isCustom && Boolean(chosenRule?.is_instant_out);
   const projectedScore = student
     ? isInstantOut
@@ -285,13 +285,16 @@ function CatatFormInner() {
                     {isAdmin ? "Jumlah Poin *" : "Usulan Poin *"}
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={450}
-                    required
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="Contoh: 15"
                     value={customPoints}
-                    onChange={(e) => setCustomPoints(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold"
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9]/g, "");
+                      setCustomPoints(val);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold focus:border-blue-600 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                 </div>
               </div>

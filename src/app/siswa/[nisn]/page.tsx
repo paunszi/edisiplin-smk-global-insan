@@ -295,7 +295,7 @@ export default function StudentProfilePage() {
                 onClick={() => setSpOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
-                <Printer className="w-3.5 h-3.5" /> Cetak Surat / WA Ortu
+                <Printer className="w-3.5 h-3.5" /> Cetak Surat Panggilan / SP
               </button>
               <button
                 onClick={openEdit}

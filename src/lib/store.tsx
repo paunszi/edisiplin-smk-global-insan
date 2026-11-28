@@ -143,6 +143,7 @@ interface AppContextValue {
   addStudent: (input: CreateStudentInput) => Promise<{ ok: boolean; error?: string }>;
   updateStudent: (studentId: string, input: UpdateStudentInput) => Promise<{ ok: boolean; error?: string }>;
   deleteStudent: (studentId: string) => Promise<{ ok: boolean; error?: string }>;
+  clearAllStudents: () => Promise<{ ok: boolean; error?: string }>;
   updateStudentAvatar: (studentId: string, blob: Blob | null, dataUrl: string | null) => Promise<{ ok: boolean; error?: string }>;
   updateStudentPhone: (studentId: string, phone: string) => Promise<void>;
   importStudentsBulk: (items: CreateStudentInput[]) => Promise<{ added: number; skipped: number }>;
@@ -369,9 +370,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!match) {
           return { ok: false, error: "Username tidak ditemukan atau akun dinonaktifkan. Gunakan username: admin atau guru." };
         }
-        if (!password || password.length < 4) {
-          return { ok: false, error: "Masukkan kata sandi (minimal 4 karakter di mode demo)." };
+
+        const defaultDemoPasswords: Record<string, string> = {
+          admin: "admin123",
+          guru: "guru123",
+          bk: "bk123",
+        };
+
+        let storedPasswords: Record<string, string> = defaultDemoPasswords;
+        try {
+          const raw = typeof window !== "undefined" ? window.localStorage.getItem("edisiplin_demo_passwords") : null;
+          if (raw) {
+            storedPasswords = { ...defaultDemoPasswords, ...JSON.parse(raw) };
+          }
+        } catch {
+          // ignore
         }
+
+        const expected = storedPasswords[match.username.toLowerCase()] || (match.role === "admin" ? "admin123" : "guru123");
+        if (password !== expected) {
+          return {
+            ok: false,
+            error: "Kata sandi yang Anda masukkan salah. Silakan periksa kembali.",
+          };
+        }
+
         setUser(match);
         persistDemo({ userId: match.id });
         return { ok: true };
@@ -860,6 +883,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user, mode, rawStudents, records, warningLogs, persistDemo, loadSupabaseData]
   );
 
+  const clearAllStudents = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!user || user.role !== "admin") return { ok: false, error: "Hanya Admin/BK yang berhak melakukan tindakan ini." };
+
+    if (mode === "supabase") {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return { ok: false, error: "Supabase belum siap." };
+      const { error: recErr } = await sb.from("point_records").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+      if (recErr) return { ok: false, error: `Gagal menghapus riwayat poin: ${recErr.message}` };
+      await sb.from("warning_logs").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+      const { error: stuErr } = await sb.from("students").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+      if (stuErr) return { ok: false, error: `Gagal menghapus data siswa: ${stuErr.message}` };
+      await loadSupabaseData(user);
+      return { ok: true };
+    }
+
+    setRawStudents([]);
+    setRecords([]);
+    setWarningLogs([]);
+    persistDemo({ students: [], records: [], warningLogs: [] });
+    return { ok: true };
+  }, [user, mode, persistDemo, loadSupabaseData]);
+
   // Callable by BOTH Admin/BK and Guru so teachers can easily update student photos!
   const updateStudentAvatar = useCallback(
     async (studentId: string, blob: Blob | null, dataUrl: string | null): Promise<{ ok: boolean; error?: string }> => {
@@ -1160,9 +1205,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
+      const target = staffList.find((s) => s.id === staffId);
+      if (target && typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("edisiplin_demo_passwords");
+          const passwords = raw ? JSON.parse(raw) : {};
+          passwords[target.username.toLowerCase()] = newPassword;
+          window.localStorage.setItem("edisiplin_demo_passwords", JSON.stringify(passwords));
+        } catch {
+          // ignore
+        }
+      }
       return { ok: true };
     },
-    [user, mode]
+    [user, mode, staffList]
   );
 
   // === CLASSES (LONG-TERM ACADEMIC YEAR SUPPORT) ===
@@ -1284,6 +1340,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resetDemoData = useCallback(() => {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem("edisiplin_demo_passwords");
     }
     setClasses(SEED_CLASSES);
     setRawStudents(SEED_STUDENTS);
@@ -1318,6 +1375,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addStudent,
         updateStudent,
         deleteStudent,
+        clearAllStudents,
         updateStudentAvatar,
         updateStudentPhone,
         importStudentsBulk,
