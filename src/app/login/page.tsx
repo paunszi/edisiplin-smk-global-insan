@@ -3,16 +3,18 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LogIn, ShieldCheck, UserCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, LogIn } from "lucide-react";
 import { useApp } from "@/lib/store";
 
 export default function LoginPage() {
-  const { mode, login, loginDemoAs } = useApp();
+  const { login } = useApp();
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showCautionModal, setShowCautionModal] = useState(false);
+  const [cautionMessage, setCautionMessage] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,14 +23,12 @@ export default function LoginPage() {
     const res = await login(username, password);
     setSubmitting(false);
     if (!res.ok) {
-      setError(res.error || "Gagal masuk.");
+      const msg = res.error || "Username atau kata sandi yang Anda masukkan salah. Silakan periksa kembali.";
+      setError(msg);
+      setCautionMessage(msg);
+      setShowCautionModal(true);
       return;
     }
-    router.push("/dashboard");
-  };
-
-  const handleQuickDemo = (staffId: string) => {
-    loginDemoAs(staffId);
     router.push("/dashboard");
   };
 
@@ -94,31 +94,37 @@ export default function LoginPage() {
             {submitting ? "Memproses..." : "Masuk"}
           </button>
         </form>
-
-        {mode === "demo" && (
-          <div className="pt-4 border-t border-slate-200 space-y-2.5">
-            <div className="text-xs font-bold text-slate-700 text-center">Login Cepat (Mode Demo Lokal)</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickDemo("staff-bk")}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                Admin / Guru BK
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo("staff-avandi")}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-300 bg-slate-50 text-slate-800 text-xs font-bold hover:bg-slate-100 transition"
-              >
-                <UserCheck className="w-4 h-4" />
-                Guru (Pak Avandi)
-              </button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Pop-up Caution / Peringatan Login Gagal */}
+      {showCautionModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setShowCautionModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-14 h-14 mx-auto rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Perhatian / Login Gagal</h3>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                {cautionMessage}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCautionModal(false)}
+              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
+            >
+              Tutup &amp; Coba Lagi
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

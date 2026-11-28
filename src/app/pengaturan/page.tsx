@@ -415,12 +415,12 @@ export default function PengaturanPage() {
                   placeholder="2026/2027"
                   className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono"
                 />
-                <select value={clsWali} onChange={(e) => setClsWali(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="">Wali Kelas...</option>
-                  {staffList.filter((s) => s.is_active).map((st) => (
-                    <option key={st.id} value={st.full_name}>{st.full_name}</option>
-                  ))}
-                </select>
+                <input
+                  value={clsWali}
+                  onChange={(e) => setClsWali(e.target.value)}
+                  placeholder="Wali Kelas (opsional, misal: Guru Kelas)"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                />
               </div>
               {clsErr && <div className="text-rose-700 font-semibold">{clsErr}</div>}
               <button type="submit" className="w-full py-1.5 rounded-lg bg-blue-700 text-white font-bold hover:bg-blue-800">

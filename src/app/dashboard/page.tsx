@@ -637,7 +637,7 @@ export default function DashboardPage() {
                         onClick={() => setSpStudent(s)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold hover:bg-slate-50"
                       >
-                        <Printer className="w-3.5 h-3.5" /> Surat / WA
+                        <Printer className="w-3.5 h-3.5" /> Cetak SP
                       </button>
                       <Link
                         href={`/siswa/${s.nisn}`}

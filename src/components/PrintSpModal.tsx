@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { MessageCircle, Printer, X } from "lucide-react";
+import React from "react";
+import { Printer, X } from "lucide-react";
 import type { PointRecord, StudentWithScore } from "@/types/database";
-import { buildWhatsAppLink, formatDateTimeID, getDisiplinStage } from "@/lib/disiplin";
+import { formatDateTimeID, getDisiplinStage } from "@/lib/disiplin";
 import { useApp } from "@/lib/store";
 
 interface Props {
@@ -13,12 +13,8 @@ interface Props {
 }
 
 export function PrintSpModal({ student, approvedRecords, onClose }: Props) {
-  const { logWarningIssued, updateStudentPhone } = useApp();
+  const { logWarningIssued } = useApp();
   const stage = getDisiplinStage(student.current_score, student.has_instant_out);
-  const [phone, setPhone] = useState(student.parent_phone_wa || "");
-  const [savedNotice, setSavedNotice] = useState(false);
-
-  const waUrl = buildWhatsAppLink(phone, student.full_name, student.class_name, student.current_score, stage.fullLabel);
   const todayStr = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
   const handlePrint = async () => {
@@ -32,38 +28,17 @@ export function PrintSpModal({ student, approvedRecords, onClose }: Props) {
     window.print();
   };
 
-  const handleSavePhone = async () => {
-    await updateStudentPhone(student.id, phone);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
-  };
-
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="no-print px-5 py-3.5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
-          <h3 className="text-sm font-bold text-slate-900">Cetak Surat Panggilan / SP &amp; Kirim WhatsApp</h3>
+          <h3 className="text-sm font-bold text-slate-900">Cetak Surat Panggilan / SP</h3>
           <button onClick={onClose} className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">
             <X className="w-4 h-4 text-slate-600" />
           </button>
         </div>
 
         <div className="p-5 space-y-4">
-          {/* WhatsApp Phone Helper (hidden on print) */}
-          <div className="no-print p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-2 text-xs">
-            <label className="font-semibold text-slate-700">No. WhatsApp Orang Tua:</label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Contoh: 081234567890"
-              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            />
-            <button onClick={handleSavePhone} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold hover:bg-slate-100">
-              {savedNotice ? "✓ Tersimpan" : "Simpan No."}
-            </button>
-          </div>
-
           {/* Printable Letter Area */}
           <div className="print-sheet p-6 rounded-xl border border-slate-300 bg-white text-slate-900 space-y-4 text-xs leading-relaxed">
             <div className="flex items-center justify-center gap-4 border-b-2 border-slate-900 pb-3">
@@ -146,15 +121,6 @@ export function PrintSpModal({ student, approvedRecords, onClose }: Props) {
 
           {/* Action Buttons */}
           <div className="no-print flex flex-wrap justify-end gap-2 pt-2">
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Kirim via WhatsApp Ortu
-            </a>
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 transition"

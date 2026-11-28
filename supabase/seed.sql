@@ -5,13 +5,13 @@
 
 -- 1. CLASSES (7 Kelas Utama)
 INSERT INTO public.classes (name, major, grade_level, academic_year, wali_kelas_name) VALUES
-  ('XII TKJ', 'TKJ', 'XII', '2026/2027', 'Avandi Benardi'),
-  ('XI-TSM',  'TSM', 'XI',  '2026/2027', 'Siti Hasanah'),
-  ('XI-TKJ',  'TKJ', 'XI',  '2026/2027', 'Sri Lestari Pudyastuti'),
-  ('XI-BC',   'BC',  'XI',  '2026/2027', 'Novita Sari'),
-  ('X TSM',   'TSM', 'X',   '2026/2027', 'Zuraida'),
-  ('X TKJ',   'TKJ', 'X',   '2026/2027', 'Alvi Fauzul Fikri'),
-  ('X-BC',    'BC',  'X',   '2026/2027', 'Suprihatin')
+  ('XII TKJ', 'TKJ', 'XII', '2026/2027', 'Wali Kelas XII TKJ'),
+  ('XI-TSM',  'TSM', 'XI',  '2026/2027', 'Wali Kelas XI-TSM'),
+  ('XI-TKJ',  'TKJ', 'XI',  '2026/2027', 'Wali Kelas XI-TKJ'),
+  ('XI-BC',   'BC',  'XI',  '2026/2027', 'Wali Kelas XI-BC'),
+  ('X TSM',   'TSM', 'X',   '2026/2027', 'Wali Kelas X TSM'),
+  ('X TKJ',   'TKJ', 'X',   '2026/2027', 'Wali Kelas X TKJ'),
+  ('X-BC',    'BC',  'X',   '2026/2027', 'Wali Kelas X-BC')
 ON CONFLICT (name) DO NOTHING;
 
 -- 2. RULES (Transcribed from Tata Tertib Murid Banner + BK Redemptions)
