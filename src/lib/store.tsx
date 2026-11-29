@@ -25,7 +25,7 @@ import type {
   WarningLog,
 } from "@/types/database";
 
-const STORAGE_KEY = "edisiplin_gi_demo_v2";
+const STORAGE_KEY = "edisiplin_gi_demo_v3";
 
 interface CreateRecordInput {
   student_id: string;
