@@ -28,6 +28,7 @@ import { loadXlsxLibrary } from "@/lib/excel-parser";
 import { Avatar } from "@/components/Avatar";
 import { EvidenceModal } from "@/components/EvidenceModal";
 import { PrintSpModal } from "@/components/PrintSpModal";
+import { RejectRecordModal } from "@/components/RejectRecordModal";
 import type { PointRecord, StudentWithScore } from "@/types/database";
 
 export default function DashboardPage() {
@@ -35,6 +36,8 @@ export default function DashboardPage() {
   const [adminTab, setAdminTab] = useState<"verify" | "alerts" | "history">("verify");
   const [evidenceRec, setEvidenceRec] = useState<PointRecord | null>(null);
   const [spStudent, setSpStudent] = useState<StudentWithScore | null>(null);
+  const [rejectingRec, setRejectingRec] = useState<PointRecord | null>(null);
+  const [voidingRecId, setVoidingRecId] = useState<string | null>(null);
   const [pointOverrides, setPointOverrides] = useState<Record<string, number>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const guruFileRef = React.useRef<HTMLInputElement | null>(null);
@@ -239,12 +242,16 @@ export default function DashboardPage() {
     setBusyId(null);
   };
 
-  const handleReject = async (rec: PointRecord) => {
-    const reason = window.prompt("Alasan penolakan laporan ini (opsional):", "Data / bukti kurang lengkap");
-    if (reason === null) return;
-    setBusyId(rec.id);
-    await verifyPointRecord(rec.id, "rejected", undefined, reason || "Ditolak oleh Guru BK");
+  const handleReject = (rec: PointRecord) => {
+    setRejectingRec(rec);
+  };
+
+  const confirmReject = async (reason: string) => {
+    if (!rejectingRec) return;
+    setBusyId(rejectingRec.id);
+    await verifyPointRecord(rejectingRec.id, "rejected", undefined, reason || "Ditolak oleh Guru BK");
     setBusyId(null);
+    setRejectingRec(null);
   };
 
   const handleCancelReport = async (recordId: string) => {
@@ -260,12 +267,16 @@ export default function DashboardPage() {
     }
   };
 
-  const handleVoidApproved = async (recordId: string) => {
-    const reason = window.prompt("Alasan pembatalan catatan poin ini:", "Salah input data / koreksi BK");
-    if (reason === null || !reason.trim()) return;
-    setBusyId(recordId);
-    const res = await voidPointRecord(recordId, reason.trim());
+  const handleVoidApproved = (recordId: string) => {
+    setVoidingRecId(recordId);
+  };
+
+  const confirmVoid = async (reason: string) => {
+    if (!voidingRecId) return;
+    setBusyId(voidingRecId);
+    const res = await voidPointRecord(voidingRecId, reason.trim());
     setBusyId(null);
+    setVoidingRecId(null);
     if (!res.ok) {
       alert(res.error || "Gagal membatalkan catatan.");
     }
@@ -956,6 +967,40 @@ export default function DashboardPage() {
           onClose={() => setSpStudent(null)}
         />
       )}
+      {rejectingRec && (
+        <RejectRecordModal
+          open={!!rejectingRec}
+          mode="reject"
+          studentName={studentMap.get(rejectingRec.student_id)?.full_name}
+          studentClass={studentMap.get(rejectingRec.student_id)?.class_name}
+          recordTitle={rejectingRec.title_snapshot}
+          points={rejectingRec.points}
+          recordType={rejectingRec.record_type}
+          reportedBy={rejectingRec.reported_by_name}
+          loading={busyId === rejectingRec.id}
+          onClose={() => setRejectingRec(null)}
+          onConfirm={confirmReject}
+        />
+      )}
+      {voidingRecId && (() => {
+        const vr = records.find((r) => r.id === voidingRecId);
+        if (!vr) return null;
+        return (
+          <RejectRecordModal
+            open={!!voidingRecId}
+            mode="void"
+            studentName={studentMap.get(vr.student_id)?.full_name}
+            studentClass={studentMap.get(vr.student_id)?.class_name}
+            recordTitle={vr.title_snapshot}
+            points={vr.points}
+            recordType={vr.record_type}
+            reportedBy={vr.reported_by_name}
+            loading={busyId === voidingRecId}
+            onClose={() => setVoidingRecId(null)}
+            onConfirm={confirmVoid}
+          />
+        );
+      })()}
     </div>
   );
 }

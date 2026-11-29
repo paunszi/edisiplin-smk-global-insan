@@ -24,6 +24,7 @@ import { DisiplinProgress } from "@/components/DisiplinProgress";
 import { EvidenceModal } from "@/components/EvidenceModal";
 import { PrintSpModal } from "@/components/PrintSpModal";
 import { RulesModal } from "@/components/RulesModal";
+import { RejectRecordModal } from "@/components/RejectRecordModal";
 import type { PointRecord, StudentWithScore } from "@/types/database";
 
 export default function StudentProfilePage() {
@@ -54,6 +55,8 @@ export default function StudentProfilePage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteErr, setDeleteErr] = useState("");
+  const [voidingRec, setVoidingRec] = useState<PointRecord | null>(null);
+  const [voidingBusy, setVoidingBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -157,10 +160,19 @@ export default function StudentProfilePage() {
     router.replace("/siswa");
   };
 
-  const handleVoid = async (rec: PointRecord) => {
-    const reason = window.prompt("Masukkan alasan penghapusan / pembatalan catatan poin:", "Kesalahan input / klarifikasi guru");
-    if (!reason) return;
-    await voidPointRecord(rec.id, reason);
+  const handleVoid = (rec: PointRecord) => {
+    setVoidingRec(rec);
+  };
+
+  const confirmVoid = async (reason: string) => {
+    if (!voidingRec) return;
+    setVoidingBusy(true);
+    const res = await voidPointRecord(voidingRec.id, reason);
+    setVoidingBusy(false);
+    setVoidingRec(null);
+    if (!res.ok) {
+      alert(res.error || "Gagal membatalkan catatan poin.");
+    }
   };
 
   if (loading || fetching) {
@@ -530,6 +542,21 @@ export default function StudentProfilePage() {
           error={deleteErr}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={confirmDeleteCurrentStudent}
+        />
+      )}
+      {voidingRec && (
+        <RejectRecordModal
+          open={!!voidingRec}
+          mode="void"
+          studentName={student.full_name}
+          studentClass={student.class_name}
+          recordTitle={voidingRec.title_snapshot}
+          points={voidingRec.points}
+          recordType={voidingRec.record_type}
+          reportedBy={voidingRec.reported_by_name}
+          loading={voidingBusy}
+          onClose={() => setVoidingRec(null)}
+          onConfirm={confirmVoid}
         />
       )}
     </div>
