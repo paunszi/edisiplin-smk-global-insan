@@ -202,11 +202,22 @@ const RAW_STUDENTS: RawStudentTuple[] = [
   ["0112644951", null, "Yola Maya Alesya Wijaya", "P", "cls-x-bc"],
 ];
 
+// Menghasilkan 4 digit PIN unik deterministik per siswa (bukan 4 digit terakhir NISN agar tidak mudah ditebak siswa lain)
+export function generateDefaultPinFromNisn(nisn: string): string {
+  const digits = nisn.replace(/\D/g, "") || "0000";
+  let hash = 2166136261;
+  for (let i = 0; i < digits.length; i++) {
+    hash ^= digits.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const pinNum = 1000 + (Math.abs(hash) % 9000);
+  return String(pinNum);
+}
+
 export function getStudentPin(student: { nisn: string; parent_pin?: string | null }): string {
   const custom = student.parent_pin?.trim();
-  if (custom && custom.length >= 4) return custom;
-  const digits = student.nisn.replace(/\D/g, "");
-  return digits.slice(-4).padStart(4, "0");
+  if (custom && /^\d{4,6}$/.test(custom)) return custom;
+  return generateDefaultPinFromNisn(student.nisn);
 }
 
 const DEMO_PARENT_PHONES: Record<string, string> = {
@@ -234,7 +245,7 @@ export const SEED_STUDENTS: Student[] = RAW_STUDENTS.map(([nisn, nis, full_name,
     grade_level: cls.grade_level,
     wali_kelas_name: cls.wali_kelas_name,
     parent_phone_wa: DEMO_PARENT_PHONES[nisn] || null,
-    parent_pin: nisn.slice(-4),
+    parent_pin: generateDefaultPinFromNisn(nisn),
     avatar_url: null,
     is_active: true,
   };

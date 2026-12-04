@@ -231,7 +231,7 @@ export default function StudentProfilePage() {
     const pin = getStudentPin(student);
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const magicLink = `${origin}/ortu?nisn=${encodeURIComponent(student.nisn)}&pin=${encodeURIComponent(pin)}`;
-    const text = `Assalamualaikum Bapak/Ibu Orang Tua/Wali dari *${student.full_name}* (Kelas ${student.class_name}).\n\nBerikut link resmi untuk memantau Poin Prestasi & Kedisiplinan putra/putri Bapak/Ibu di SMK Global Insan secara mudah (cukup 1x klik tanpa ketik password):\n👉 ${magicLink}\n\nData Manual:\n• NISN: *${student.nisn}*\n• PIN Khusus Ortu: *${pin}*`;
+    const text = `Assalamualaikum Bapak/Ibu Orang Tua/Wali dari ${student.full_name} (Kelas ${student.class_name}).\n\nBerikut tautan resmi untuk memantau Poin Prestasi & Kedisiplinan putra/putri Bapak/Ibu di SMK Global Insan:\n${magicLink}\n\nData Akses Manual:\nNISN: ${student.nisn}\nPIN Orang Tua: ${pin}`;
     const cleanPhone = (student.parent_phone_wa || "").replace(/\D/g, "").replace(/^0/, "62");
     const waUrl = cleanPhone
       ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
@@ -390,9 +390,9 @@ export default function StudentProfilePage() {
                 <strong className="text-slate-800">{student.wali_kelas_name}</strong>
               </p>
               {user && (
-                <p className="text-[11px] text-emerald-800 font-semibold">
-                  🔑 PIN Akun Orang Tua: <code className="font-mono font-extrabold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">{getStudentPin(student)}</code>
-                  <span className="text-slate-400 font-normal ml-1.5">• Masa berlaku poin akumulatif 3–4 tahun (Kelas X–XII)</span>
+                <p className="text-[11px] text-slate-600">
+                  PIN Orang Tua: <code className="font-mono font-bold bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-slate-800">{getStudentPin(student)}</code>
+                  <span className="text-slate-400 ml-1.5">• Masa berlaku akumulatif 3–4 tahun (Kelas X–XII)</span>
                 </p>
               )}
               <p className="text-xs text-slate-600">{stage.description}</p>
@@ -400,35 +400,35 @@ export default function StudentProfilePage() {
             </div>
           </div>
 
-          {/* 3 Kotak Jelas: Sum Positif (+), Sum Pelanggaran (-), & Skor Akhir */}
+          {/* 3 Kotak Ringkasan: Sum Positif (+), Sum Pelanggaran (-), & Skor Akhir */}
           <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-center">
-              <div className="text-[10px] text-emerald-800 font-bold flex items-center justify-center gap-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-center">
+              <div className="text-[10px] text-slate-500 font-semibold flex items-center justify-center gap-1">
                 <Award className="w-3 h-3 text-emerald-600" /> Poin Positif
               </div>
               <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-700">
                 +{student.total_positive_points}
               </div>
-              <div className="text-[10px] text-emerald-700">Apresiasi/Prestasi</div>
+              <div className="text-[10px] text-slate-500">Apresiasi/Prestasi</div>
             </div>
 
-            <div className="bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 text-center">
-              <div className="text-[10px] text-rose-800 font-bold flex items-center justify-center gap-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-center">
+              <div className="text-[10px] text-slate-500 font-semibold flex items-center justify-center gap-1">
                 <TriangleAlert className="w-3 h-3 text-rose-600" /> Pelanggaran
               </div>
               <div className="text-lg sm:text-xl font-extrabold font-mono text-rose-700">
                 -{student.total_violation_points}
               </div>
-              <div className="text-[10px] text-rose-700">Total Negatif</div>
+              <div className="text-[10px] text-slate-500">Total Negatif</div>
             </div>
 
-            <div className="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 text-center">
-              <div className="text-[10px] text-slate-300 font-bold">Skor Bersih</div>
-              <div className="text-lg sm:text-xl font-extrabold font-mono">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-center">
+              <div className="text-[10px] text-slate-500 font-semibold">Skor Akhir</div>
+              <div className="text-lg sm:text-xl font-extrabold font-mono text-slate-900">
                 {student.current_score}
                 <span className="text-[10px] font-normal text-slate-400">/450</span>
               </div>
-              <div className="text-[10px] text-slate-300">Akumulasi 3 Thn</div>
+              <div className="text-[10px] text-slate-500">Akumulasi 3 Thn</div>
             </div>
           </div>
         </div>
@@ -445,7 +445,7 @@ export default function StudentProfilePage() {
             <>
               <Link
                 href={`/catat?mode=violation&nisn=${student.nisn}`}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
               >
                 <ClipboardPlus className="w-3.5 h-3.5" /> + Catat Pelanggaran
               </Link>
@@ -453,21 +453,21 @@ export default function StudentProfilePage() {
                 href={`/catat?mode=redemption&nisn=${student.nisn}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
               >
-                <Sparkles className="w-3.5 h-3.5" /> 🌟 + Apresiasi / Tebus
+                <Sparkles className="w-3.5 h-3.5" /> + Apresiasi / Tebus
               </Link>
               <button
                 type="button"
                 onClick={() => setCounselModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"
               >
-                <ClipboardCheck className="w-3.5 h-3.5" /> + Catat Konseling / Panggilan Ortu
+                <ClipboardCheck className="w-3.5 h-3.5 text-blue-700" /> Catat Konseling / Ortu
               </button>
               <button
                 type="button"
                 onClick={shareParentAccessWa}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-bold hover:bg-emerald-100"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"
               >
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> Kirim Link Pantau WA Ortu
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> Kirim Akses WA Ortu
               </button>
               {isAdmin && (
                 <>
@@ -553,8 +553,8 @@ export default function StudentProfilePage() {
                     </span>
                     <span className="text-sm font-extrabold text-slate-900">{w.action_type}</span>
                     {w.parent_attended && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                        👨‍👩‍👦 Orang Tua Hadir / Terkonfirmasi
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+                        Orang Tua Hadir / Dihubungi
                       </span>
                     )}
                     <span className="text-[11px] font-mono text-slate-500">
@@ -563,8 +563,8 @@ export default function StudentProfilePage() {
                   </div>
                   {w.notes && <p className="text-xs text-slate-700 leading-relaxed">{w.notes}</p>}
                   {w.follow_up_plan && (
-                    <div className="text-xs font-semibold text-blue-900 bg-blue-50 border border-blue-100 px-3 py-1.5 rounded-lg inline-block">
-                      📌 Tindak Lanjut / Komitmen: {w.follow_up_plan}
+                    <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg inline-block">
+                      <strong>Tindak Lanjut:</strong> {w.follow_up_plan}
                     </div>
                   )}
                   <div className="text-[11px] text-slate-500">
@@ -618,8 +618,8 @@ export default function StudentProfilePage() {
                     <span className="text-[11px] font-normal text-slate-500">{gs.count} catatan</span>
                   </div>
                   <div className="flex items-center gap-3 mt-1.5 text-xs font-mono font-bold">
-                    <span className="text-emerald-700">🌟 Positif: +{gs.pos}</span>
-                    <span className="text-rose-700">⚠️ Negatif: -{gs.neg}</span>
+                    <span className="text-emerald-700">Positif: +{gs.pos}</span>
+                    <span className="text-rose-700">Negatif: -{gs.neg}</span>
                   </div>
                 </button>
               );
@@ -657,19 +657,19 @@ export default function StudentProfilePage() {
                 type="button"
                 onClick={() => setTypeFilter("redemption")}
                 className={`px-2.5 py-1 rounded-lg transition ${
-                  typeFilter === "redemption" ? "bg-emerald-600 text-white" : "text-emerald-700 hover:bg-white"
+                  typeFilter === "redemption" ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-white"
                 }`}
               >
-                🌟 Prestasi / Positif
+                Prestasi / Positif
               </button>
               <button
                 type="button"
                 onClick={() => setTypeFilter("violation")}
                 className={`px-2.5 py-1 rounded-lg transition ${
-                  typeFilter === "violation" ? "bg-rose-600 text-white" : "text-rose-700 hover:bg-white"
+                  typeFilter === "violation" ? "bg-rose-600 text-white" : "text-slate-600 hover:bg-white"
                 }`}
               >
-                ⚠️ Pelanggaran
+                Pelanggaran
               </button>
             </div>
           </div>
@@ -706,8 +706,8 @@ export default function StudentProfilePage() {
                         {rec.is_instant_out
                           ? "INSTANT OUT"
                           : rec.record_type === "violation"
-                          ? `-${rec.points} pt (Pelanggaran)`
-                          : `🌟 +${rec.points} pt (Positif)`}
+                          ? `-${rec.points} pt`
+                          : `+${rec.points} pt`}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
                         Kelas {recGrade}
@@ -858,13 +858,13 @@ export default function StudentProfilePage() {
                 />
               </div>
 
-              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 font-bold text-emerald-900 cursor-pointer">
+              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-800 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={counselParentAttended}
                   onChange={(e) => setCounselParentAttended(e.target.checked)}
                 />
-                👨‍👩‍👦 Orang Tua / Wali Murid hadir atau sudah dihubungi secara resmi
+                Orang Tua / Wali Murid hadir atau sudah dihubungi resmi
               </label>
             </div>
 

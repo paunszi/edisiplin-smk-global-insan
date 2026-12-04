@@ -1,28 +1,19 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  Award,
-  CheckCircle2,
-  KeyRound,
-  Lock,
-  LogOut,
-  MessageCircle,
-  ShieldCheck,
-  TriangleAlert,
-  UserCheck,
-  Zap,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, LogOut, MessageCircle } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { formatDateTimeID, getDisiplinStage } from "@/lib/disiplin";
+import { getStudentPin } from "@/lib/seed-data";
 import { Avatar } from "@/components/Avatar";
 import type { GradeLevel, PointRecord, StudentWithScore, WarningLog } from "@/types/database";
 
+const DEMO_SAMPLE_NISNS = ["3102560787", "0105757429", "0102484717"];
+
 function OrtuPortalInner() {
-  const { loading, mode, isGateUnlocked, verifyParentAccess } = useApp();
+  const { loading, mode, students, isGateUnlocked, verifyParentAccess } = useApp();
   const searchParams = useSearchParams();
 
   const [nisnInput, setNisnInput] = useState("");
@@ -35,7 +26,14 @@ function OrtuPortalInner() {
   const [warnings, setWarnings] = useState<WarningLog[]>([]);
   const [gradeFilter, setGradeFilter] = useState<"ALL" | GradeLevel>("ALL");
 
-  // Auto-login apabila orang tua mengeklik Magic Link WhatsApp dari Wali Kelas / BK (?nisn=...&pin=...)
+  const demoSamples = useMemo(
+    () =>
+      DEMO_SAMPLE_NISNS.map((n) => students.find((s) => s.nisn === n)).filter(
+        (s): s is StudentWithScore => Boolean(s)
+      ),
+    [students]
+  );
+
   useEffect(() => {
     if (loading) return;
     const urlNisn = searchParams.get("nisn")?.trim() || "";
@@ -63,7 +61,7 @@ function OrtuPortalInner() {
     const res = await verifyParentAccess(nisnInput, pinInput);
     setChecking(false);
     if (!res.ok || !res.student) {
-      setError(res.error || "Gagal membuka data anak.");
+      setError(res.error || "Data tidak ditemukan atau PIN tidak sesuai.");
       return;
     }
     setActiveStudent(res.student);
@@ -84,10 +82,10 @@ function OrtuPortalInner() {
   };
 
   if (loading) {
-    return <div className="p-10 text-center text-base text-slate-600">Memuat halaman Orang Tua / Wali...</div>;
+    return <div className="p-10 text-center text-xs text-slate-500">Memuat halaman...</div>;
   }
 
-  // === TAMPILAN SETELAH ORANG TUA MASUK AKUN ANAK ===
+  // === TAMPILAN RAPOR KEDISIPLINAN ANAK (READ-ONLY) ===
   if (activeStudent) {
     const stage = getDisiplinStage(activeStudent.current_score, activeStudent.has_instant_out);
     const filteredRecords =
@@ -95,39 +93,22 @@ function OrtuPortalInner() {
         ? records
         : records.filter((r) => (r.grade_level_snapshot || activeStudent.grade_level) === gradeFilter);
 
-    const statusBanner =
+    const statusBadge =
       stage.tone === "danger"
-        ? {
-            bg: "bg-rose-600 text-white",
-            box: "bg-rose-50 border-rose-200 text-rose-900",
-            headline: "Perhatian Khusus: Mohon Komunikasi dengan Sekolah",
-            desc: "Skor pelanggaran putra/putri Bapak/Ibu telah memasuki tahap Surat Peringatan / Panggilan Orang Tua.",
-          }
+        ? "bg-rose-50 text-rose-700 border-rose-200"
         : stage.tone === "warn"
-        ? {
-            bg: "bg-amber-500 text-white",
-            box: "bg-amber-50 border-amber-200 text-amber-950",
-            headline: "Tahap Pembinaan Sekolah (Wali Kelas / BK)",
-            desc: "Putra/putri Bapak/Ibu sedang dalam pendampingan persuasif agar semakin disiplin dan berprestasi.",
-          }
-        : {
-            bg: "bg-emerald-600 text-white",
-            box: "bg-emerald-50 border-emerald-200 text-emerald-950",
-            headline: "Alhamdulillah, Status Aman & Tertib!",
-            desc: "Putra/putri Bapak/Ibu mengikuti tata tertib sekolah dengan baik. Mari terus dukung prestasinya!",
-          };
+        ? "bg-amber-50 text-amber-800 border-amber-200"
+        : "bg-emerald-50 text-emerald-700 border-emerald-200";
 
     const waMessage = encodeURIComponent(
-      `Assalamualaikum Bapak/Ibu Wali Kelas ${activeStudent.class_name} (${activeStudent.wali_kelas_name}), saya Orang Tua/Wali dari *${activeStudent.full_name}* (NISN: ${activeStudent.nisn}). Saya baru saja memantau perkembangan poin anak saya melalui Portal E-Disiplin SMK Global Insan dan ingin berkoordinasi.`
+      `Assalamualaikum Bapak/Ibu Wali Kelas ${activeStudent.class_name} (${activeStudent.wali_kelas_name}), saya Orang Tua/Wali dari ${activeStudent.full_name} (NISN: ${activeStudent.nisn}). Saya ingin berkoordinasi mengenai perkembangan kedisiplinan anak saya.`
     );
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">
-        {/* Top Bar Mudah Dipahami */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-            <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
-            Mode Khusus Orang Tua (100% Aman &amp; Hanya Baca — Poin Tidak Dapat Diubah Siswa)
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-500">
+            Portal Orang Tua / Wali Murid • <span className="font-semibold text-slate-700">Akses Hanya Baca (Read-Only)</span>
           </div>
           <button
             type="button"
@@ -136,176 +117,153 @@ function OrtuPortalInner() {
               setNisnInput("");
               setPinInput("");
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-xs font-bold text-slate-700 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
           >
-            <LogOut className="w-4 h-4" />
-            Keluar / Cek Anak Lain
+            <LogOut className="w-3.5 h-3.5" />
+            Keluar
           </button>
         </div>
 
-        {/* Kartu Identitas Besar & Ramah Orang Tua */}
-        <section className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
-          <div className={`px-6 py-4 ${statusBanner.bg} flex flex-wrap items-center justify-between gap-2`}>
-            <div className="font-extrabold text-base md:text-lg">{statusBanner.headline}</div>
-            <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-bold">{stage.fullLabel}</span>
+        {/* Kartu Profil Siswa */}
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <Avatar name={activeStudent.full_name} src={activeStudent.avatar_url} size="lg" />
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg md:text-xl font-bold text-slate-900">{activeStudent.full_name}</h1>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge}`}>
+                    {stage.fullLabel}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  NISN: <span className="font-mono text-slate-700">{activeStudent.nisn}</span> • Kelas:{" "}
+                  <strong className="text-slate-800">{activeStudent.class_name}</strong> • Wali Kelas:{" "}
+                  <strong className="text-slate-800">{activeStudent.wali_kelas_name}</strong>
+                </p>
+                <p className="text-xs text-slate-600 pt-0.5">{stage.description}</p>
+              </div>
+            </div>
+
+            <a
+              href={`https://wa.me/?text=${waMessage}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-600" />
+              Hubungi Wali Kelas (WA)
+            </a>
           </div>
 
-          <div className="p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <Avatar name={activeStudent.full_name} src={activeStudent.avatar_url} size="xl" />
-                <div>
-                  <h1 className="text-xl md:text-2xl font-extrabold text-slate-900">{activeStudent.full_name}</h1>
-                  <p className="text-sm text-slate-600 font-medium mt-0.5">
-                    Kelas: <strong className="text-slate-900">{activeStudent.class_name}</strong> • NISN:{" "}
-                    <span className="font-mono font-bold">{activeStudent.nisn}</span>
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    Wali Kelas: <strong className="text-blue-700">{activeStudent.wali_kelas_name}</strong>
-                  </p>
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-xs text-slate-500">Poin Positif / Apresiasi</div>
+              <div className="text-xl font-bold font-mono text-emerald-700 mt-0.5">
+                +{activeStudent.total_positive_points} pt
               </div>
-
-              <a
-                href={`https://wa.me/?text=${waMessage}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-xs transition"
-              >
-                <MessageCircle className="w-5 h-5" />
-                Hubungi Wali Kelas via WA
-              </a>
+              <div className="text-[11px] text-slate-500 mt-0.5">Prestasi, organisasi &amp; penebusan</div>
             </div>
 
-            <div className={`p-4 rounded-2xl border text-sm leading-relaxed ${statusBanner.box}`}>
-              {statusBanner.desc}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-xs text-slate-500">Total Poin Pelanggaran</div>
+              <div className="text-xl font-bold font-mono text-rose-700 mt-0.5">
+                -{activeStudent.total_violation_points} pt
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Akumulasi catatan tata tertib</div>
             </div>
 
-            {/* 3 Kotak Angka Besar: Positif/Prestasi, Pelanggaran, Skor Akhir */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-center space-y-1">
-                <div className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800">
-                  <Award className="w-4 h-4 text-emerald-600" /> Poin Positif / Apresiasi &amp; Prestasi
-                </div>
-                <div className="text-3xl font-extrabold font-mono text-emerald-700">
-                  +{activeStudent.total_positive_points} <span className="text-sm font-semibold">pt</span>
-                </div>
-                <div className="text-[11px] text-emerald-700">Kebaikan, prestasi lomba, hafalan &amp; organisasi</div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-xs text-slate-500">Skor Akhir Saat Ini</div>
+              <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
+                {activeStudent.current_score} <span className="text-xs font-normal text-slate-400">/ 450</span>
               </div>
-
-              <div className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-200 text-center space-y-1">
-                <div className="inline-flex items-center gap-1 text-xs font-bold text-rose-800">
-                  <TriangleAlert className="w-4 h-4 text-rose-600" /> Total Poin Pelanggaran
-                </div>
-                <div className="text-3xl font-extrabold font-mono text-rose-700">
-                  -{activeStudent.total_violation_points} <span className="text-sm font-semibold">pt</span>
-                </div>
-                <div className="text-[11px] text-rose-700">Catatan pelanggaran tata tertib sekolah</div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-900 text-white text-center space-y-1">
-                <div className="text-xs font-bold text-slate-300">Skor Akhir Kedisiplinan (3 Tahun)</div>
-                <div className="text-3xl font-extrabold font-mono">
-                  {activeStudent.current_score} <span className="text-sm font-normal text-slate-400">/ 450</span>
-                </div>
-                <div className="text-[11px] text-slate-300">Semakin kecil angka ini (mendekati 0), semakin baik</div>
-              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Semakin mendekati 0 semakin baik</div>
             </div>
           </div>
         </section>
 
-        {/* Histori Konseling & Komunikasi Sekolah */}
+        {/* Riwayat Pembinaan / Konseling Sekolah */}
         {warnings.length > 0 && (
-          <section className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
-            <div className="px-6 py-4 bg-blue-50 border-b border-blue-100">
-              <h2 className="text-base font-extrabold text-blue-950">
-                📋 Riwayat Pembinaan, Konseling &amp; Komunikasi Sekolah
-              </h2>
-              <p className="text-xs text-blue-800 mt-0.5">
-                Catatan pendampingan oleh Wali Kelas dan Guru BK terhadap putra/putri Bapak/Ibu.
-              </p>
+          <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+            <div className="px-5 py-3.5 border-b border-slate-200">
+              <h2 className="text-sm font-bold text-slate-900">Riwayat Pembinaan &amp; Komunikasi Sekolah</h2>
             </div>
             <div className="divide-y divide-slate-200">
               {warnings.map((w) => (
-                <div key={w.id} className="p-5 space-y-1.5">
+                <div key={w.id} className="p-4 md:p-5 space-y-1 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold text-slate-900">
-                      Tahap {w.stage}: {w.action_type}
+                    <span className="font-bold text-slate-900">
+                      Tahap {w.stage} — {w.action_type}
                     </span>
-                    <span className="text-xs text-slate-500 font-medium">{formatDateTimeID(w.issued_at)}</span>
+                    <span className="text-slate-500">{formatDateTimeID(w.issued_at)}</span>
                   </div>
-                  {w.notes && <p className="text-sm text-slate-700 leading-relaxed">{w.notes}</p>}
+                  {w.notes && <p className="text-slate-600 leading-relaxed">{w.notes}</p>}
                   {w.follow_up_plan && (
-                    <p className="text-xs font-semibold text-blue-800 bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
-                      Komitmen / Tindak Lanjut: {w.follow_up_plan}
+                    <p className="text-slate-700 font-medium pt-0.5">
+                      Tindak lanjut: {w.follow_up_plan}
                     </p>
                   )}
-                  <div className="text-xs text-slate-500">Ditangani oleh: <strong>{w.issued_by_name}</strong></div>
+                  <div className="text-[11px] text-slate-400">Pembina: {w.issued_by_name}</div>
                 </div>
               ))}
             </div>
           </section>
         )}
 
-        {/* Riwayat Catatan Positif & Pelanggaran Lintas Tahun (Kelas X, XI, XII) */}
-        <section className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
-          <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        {/* Rincian Catatan Siswa */}
+        <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">
-                📖 Rincian Prestasi &amp; Catatan Anak (Masa Sekolah Kelas X – XII)
-              </h2>
-              <p className="text-xs text-slate-500">Rekam jejak tersimpan utuh selama 3 tahun masa belajar.</p>
+              <h2 className="text-sm font-bold text-slate-900">Riwayat Catatan Poin Siswa</h2>
+              <p className="text-[11px] text-slate-500">Rekam jejak tersimpan selama masa belajar Kelas X hingga XII.</p>
             </div>
-            <div className="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50 text-xs font-bold">
+            <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
               {(["ALL", "X", "XI", "XII"] as const).map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setGradeFilter(g)}
-                  className={`px-3 py-1.5 rounded-lg transition ${
-                    gradeFilter === g ? "bg-blue-700 text-white" : "text-slate-600 hover:bg-white"
+                  className={`px-2.5 py-1 rounded-md transition ${
+                    gradeFilter === g ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  {g === "ALL" ? "Semua Kelas" : `Kelas ${g}`}
+                  {g === "ALL" ? "Semua" : `Kelas ${g}`}
                 </button>
               ))}
             </div>
           </div>
 
           {filteredRecords.length === 0 ? (
-            <div className="p-10 text-center space-y-1">
-              <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-              <div className="text-base font-bold text-slate-800">Tidak Ada Catatan pada Jenjang Ini</div>
-              <p className="text-sm text-slate-500">Putra/putri Bapak/Ibu dalam keadaan tertib dan baik.</p>
+            <div className="p-8 text-center text-xs text-slate-500">
+              Tidak ada catatan pada filter kelas ini.
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
               {filteredRecords.map((rec) => {
                 const isPos = rec.record_type === "redemption";
                 return (
-                  <div key={rec.id} className="p-5 flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1 flex-1 min-w-[240px]">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`px-2.5 py-1 rounded-lg font-bold text-xs border ${
-                            isPos
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : "bg-rose-50 text-rose-800 border-rose-200"
-                          }`}
-                        >
-                          {isPos ? `🌟 PRESTASI / KEBAIKAN (+${rec.points} pt)` : `⚠️ PELANGGARAN (-${rec.points} pt)`}
+                  <div key={rec.id} className="p-4 md:p-5 space-y-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded font-mono font-bold border ${
+                          isPos
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border-rose-200"
+                        }`}
+                      >
+                        {isPos ? `+${rec.points} pt` : `-${rec.points} pt`}
+                      </span>
+                      {rec.grade_level_snapshot && (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                          Kelas {rec.grade_level_snapshot}
                         </span>
-                        {rec.grade_level_snapshot && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
-                            Kelas {rec.grade_level_snapshot}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-base font-bold text-slate-900 pt-0.5">{rec.title_snapshot}</div>
-                      {rec.notes && <p className="text-sm text-slate-600">{rec.notes}</p>}
-                      <div className="text-xs text-slate-500">
-                        Tanggal: {formatDateTimeID(rec.incident_at)} • Dicatat oleh: <strong>{rec.reported_by_name}</strong>
-                      </div>
+                      )}
+                      <span className="text-sm font-bold text-slate-900">{rec.title_snapshot}</span>
+                    </div>
+                    {rec.notes && <p className="text-slate-600">{rec.notes}</p>}
+                    <div className="text-[11px] text-slate-400">
+                      {formatDateTimeID(rec.incident_at)} • Dicatat oleh {rec.reported_by_name}
                     </div>
                   </div>
                 );
@@ -317,74 +275,68 @@ function OrtuPortalInner() {
     );
   }
 
-  // === FORM MASUK MUDAH UNTUK ORANG TUA ===
+  // === FORM MASUK BERSIH & SEDERHANA UNTUK ORANG TUA ===
   return (
-    <div className="max-w-lg mx-auto py-4 space-y-5">
+    <div className="max-w-md mx-auto py-4 space-y-4">
       {isGateUnlocked && (
-        <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:underline">
-          <ArrowLeft className="w-4 h-4" />
-          Kembali ke Beranda Sekolah
+        <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Kembali ke Beranda
         </Link>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
         <div className="text-center space-y-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo-smk-global-insan.jpg"
-            alt="Logo SMK Global Insan"
-            className="w-20 h-20 mx-auto object-contain"
+            alt="Logo SMK Global Insan Tangerang"
+            className="w-16 h-16 mx-auto object-contain"
           />
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
-            👨‍👩‍👦 Layanan Resmi Orang Tua / Wali Murid
-          </span>
-          <h1 className="text-xl md:text-2xl font-extrabold text-slate-900">
-            Cek Poin &amp; Prestasi Anak
-          </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Cukup masukkan <strong>NISN atau Nama Anak</strong> beserta <strong>4 Angka PIN Orang Tua</strong> dari Wali Kelas.
-          </p>
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold text-slate-900">Portal Orang Tua / Wali</h1>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Masukkan NISN atau nama siswa beserta 4 digit PIN yang diberikan oleh Wali Kelas.
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        <form onSubmit={handleLogin} className="space-y-3.5">
           <div>
-            <label className="block text-sm font-bold text-slate-800 mb-1.5">
-              1. NISN atau Nama Lengkap Anak
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              NISN atau Nama Lengkap Siswa
             </label>
             <input
               type="text"
               required
               value={nisnInput}
               onChange={(e) => setNisnInput(e.target.value)}
-              placeholder="Contoh: Agam Alamsyah atau 3102560787"
-              className="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-300 bg-slate-50 focus:bg-white focus:border-emerald-600 outline-none text-base font-medium"
+              placeholder="Masukkan NISN atau nama lengkap"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 outline-none text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-slate-800 mb-1.5">
-              2. PIN Khusus Orang Tua (4 Angka)
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              PIN Orang Tua (4 Digit)
             </label>
-            <div className="relative">
-              <KeyRound className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                inputMode="numeric"
-                required
-                maxLength={8}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Contoh: 0787"
-                className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-slate-300 bg-slate-50 focus:bg-white focus:border-emerald-600 outline-none text-lg font-mono font-extrabold tracking-widest"
-              />
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              *Tips: Bapak/Ibu juga dapat meminta <strong>Link WhatsApp Langsung</strong> kepada Wali Kelas agar terbuka otomatis tanpa mengetik.
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              maxLength={6}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+              placeholder="Masukkan 4 angka PIN"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 outline-none text-sm font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              PIN diperoleh dari Wali Kelas (atau buka langsung melalui tautan WhatsApp dari Wali Kelas).
             </p>
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-semibold text-rose-700">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
               {error}
             </div>
           )}
@@ -392,55 +344,41 @@ function OrtuPortalInner() {
           <button
             type="submit"
             disabled={checking}
-            className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-extrabold shadow-sm transition flex items-center justify-center gap-2"
+            className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition disabled:opacity-50"
           >
-            <UserCheck className="w-5 h-5" />
-            {checking ? "Membuka Data Anak..." : "Lihat Perkembangan Anak Saya"}
+            {checking ? "Memeriksa..." : "Lihat Riwayat Siswa"}
           </button>
         </form>
 
-        {/* Akses Cepat Mode Demo agar Guru / Penguji Bisa Langsung Coba 1 Klik! */}
-        {mode === "demo" && (
-          <div className="pt-4 border-t border-slate-200 space-y-2.5">
-            <div className="text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5">
-              <Zap className="w-4 h-4 text-amber-500" />
-              ⚡ Simulasi Cepat Akun Orang Tua (1-Klik Demo)
+        {mode === "demo" && demoSamples.length > 0 && (
+          <div className="pt-4 border-t border-slate-200 space-y-2">
+            <div className="text-[11px] font-semibold text-slate-500">
+              Contoh akun untuk pengujian demo:
             </div>
-            <div className="grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoStudent("3102560787", "0787")}
-                className="w-full py-2.5 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-left text-xs font-bold text-emerald-950 transition flex items-center justify-between"
-              >
-                <span>👨‍👦 Masuk sbg Ortu: <strong>Agam Alamsyah</strong> (X TKJ)</span>
-                <span className="font-mono bg-white px-2 py-0.5 rounded border border-emerald-200">PIN: 0787</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoStudent("0105757429", "7429")}
-                className="w-full py-2.5 px-3.5 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-left text-xs font-bold text-blue-950 transition flex items-center justify-between"
-              >
-                <span>🏆 Masuk sbg Ortu: <strong>Febri Bintang</strong> (Juara LKS)</span>
-                <span className="font-mono bg-white px-2 py-0.5 rounded border border-blue-200">PIN: 7429</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoStudent("0102484717", "4717")}
-                className="w-full py-2.5 px-3.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-left text-xs font-bold text-rose-950 transition flex items-center justify-between"
-              >
-                <span>⚠️ Masuk sbg Ortu: <strong>Ananda Rizqi</strong> (Kasus SP 2)</span>
-                <span className="font-mono bg-white px-2 py-0.5 rounded border border-rose-200">PIN: 4717</span>
-              </button>
+            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+              {demoSamples.map((s) => {
+                const pin = getStudentPin(s);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleDemoStudent(s.nisn, pin)}
+                    className="w-full px-3 py-2 bg-white hover:bg-slate-50 flex items-center justify-between text-left text-xs transition"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-800">{s.full_name}</span>
+                      <span className="text-slate-500 ml-1.5">• {s.class_name}</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 text-slate-600">
+                      <span className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">PIN {pin}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
-
-        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-2.5 text-xs text-slate-600">
-          <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
-          <span>
-            <strong>Proteksi Anti-Bajak Siswa:</strong> Akun ini hanya memiliki izin lihat (Read-Only) untuk 1 siswa terkait. Pengubahan poin hanya bisa dilakukan oleh Guru &amp; terverifikasi Admin BK.
-          </span>
-        </div>
       </div>
     </div>
   );
@@ -448,7 +386,7 @@ function OrtuPortalInner() {
 
 export default function OrtuPortalPage() {
   return (
-    <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">Memuat Portal Orang Tua...</div>}>
+    <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">Memuat halaman...</div>}>
       <OrtuPortalInner />
     </Suspense>
   );

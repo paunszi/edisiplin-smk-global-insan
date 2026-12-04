@@ -69,19 +69,16 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Banner Khusus Orang Tua & Keamanan */}
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-emerald-950 space-y-0.5">
-            <div className="font-extrabold">👨‍👩‍👦 Bapak/Ibu Orang Tua / Wali Murid?</div>
-            <p className="text-emerald-800">
-              Gunakan <strong>Portal Mudah Orang Tua</strong> (cukup masukkan Nama/NISN &amp; 4 angka PIN Anak) untuk memantau poin prestasi &amp; kedisiplinan anak Anda secara pribadi.
-            </p>
-          </div>
+        {/* Link Akses Orang Tua */}
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-slate-500">
+            Orang tua / wali murid dapat mengecek riwayat khusus anak menggunakan PIN dari Wali Kelas:
+          </span>
           <Link
             href="/ortu"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition shadow-xs shrink-0"
+            className="inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:underline shrink-0"
           >
-            Buka Akun Cek Anak (Ortu)
+            Buka Portal Orang Tua / Wali
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -133,7 +130,7 @@ export default function HomePage() {
                       <div className="flex flex-wrap items-center gap-2">
                         {s.total_positive_points > 0 && (
                           <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs font-bold">
-                            🌟 +{s.total_positive_points}
+                            +{s.total_positive_points}
                           </span>
                         )}
                         {s.total_violation_points > 0 && (

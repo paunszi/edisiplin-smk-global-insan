@@ -325,7 +325,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               href="/catat?mode=violation"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 shadow-xs transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 shadow-xs transition"
             >
               <ClipboardPlus className="w-4 h-4" />
               + Lapor Pelanggaran
@@ -335,7 +335,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-xs transition"
             >
               <Sparkles className="w-4 h-4" />
-              🌟 + Beri Poin Apresiasi
+              + Poin Apresiasi
             </Link>
           </div>
         </div>
@@ -380,7 +380,7 @@ export default function DashboardPage() {
                             r.record_type === "redemption" ? "text-emerald-700" : "text-rose-700"
                           }`}
                         >
-                          {r.record_type === "redemption" ? `🌟 +${r.points} pt (Apresiasi)` : `-${r.points} pt`}
+                          {r.record_type === "redemption" ? `+${r.points} pt (Apresiasi)` : `-${r.points} pt`}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
@@ -512,14 +512,14 @@ export default function DashboardPage() {
             setPeriodFilter("all");
             setHistoryTypeFilter("redemption");
           }}
-          className="text-left p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 hover:border-emerald-400 shadow-xs transition"
+          className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 shadow-xs transition"
         >
-          <div className="flex items-center justify-between text-xs text-emerald-800 font-semibold">
+          <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Sum Positif (+)</span>
             <Award className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-extrabold text-emerald-700 mt-1">+{totalSchoolPositivePts}</div>
-          <div className="text-[11px] text-emerald-700 mt-0.5">Apresiasi &amp; Prestasi</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Apresiasi &amp; Prestasi</div>
         </button>
 
         <button
@@ -528,14 +528,14 @@ export default function DashboardPage() {
             setPeriodFilter("all");
             setHistoryTypeFilter("violation");
           }}
-          className="text-left p-4 rounded-2xl bg-rose-50/50 border border-rose-200 hover:border-rose-400 shadow-xs transition"
+          className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-rose-300 shadow-xs transition"
         >
-          <div className="flex items-center justify-between text-xs text-rose-800 font-semibold">
+          <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Sum Negatif (-)</span>
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
           <div className="text-2xl font-extrabold text-rose-700 mt-1">-{totalSchoolViolationPts}</div>
-          <div className="text-[11px] text-rose-700 mt-0.5">Total Pelanggaran</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Total Pelanggaran</div>
         </button>
 
         <button
@@ -627,8 +627,8 @@ export default function DashboardPage() {
                           {rec.is_instant_out
                             ? "INSTANT OUT"
                             : rec.record_type === "redemption"
-                            ? `🌟 +${editedPts} pt (Apresiasi)`
-                            : `-${editedPts} pt (Pelanggaran)`}
+                            ? `+${editedPts} pt (Apresiasi)`
+                            : `-${editedPts} pt`}
                         </span>
                         <Link href={`/siswa/${stu?.nisn || ""}`} className="text-sm font-bold text-slate-900 hover:underline">
                           {stu?.full_name || "Siswa"} ({stu?.class_name})

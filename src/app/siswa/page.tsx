@@ -3,14 +3,14 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, Camera, CheckCircle2, FileSpreadsheet, GraduationCap, MessageCircle, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, CheckCircle2, Download, FileSpreadsheet, GraduationCap, MessageCircle, Pencil, Plus, Search, Shuffle, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { getStudentPin } from "@/lib/seed-data";
 import { getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
 import { Avatar } from "@/components/Avatar";
 import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal";
-import { parseAttendanceText, parseExcelOrCsvFile, toTitleCase, type ParsedStudentItem } from "@/lib/excel-parser";
+import { loadXlsxLibrary, parseAttendanceText, parseExcelOrCsvFile, toTitleCase, type ParsedStudentItem } from "@/lib/excel-parser";
 import type { StudentWithScore } from "@/types/database";
 
 export default function SiswaListPage() {
@@ -160,12 +160,62 @@ export default function SiswaListPage() {
     const pin = getStudentPin(s);
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const magicLink = `${origin}/ortu?nisn=${encodeURIComponent(s.nisn)}&pin=${encodeURIComponent(pin)}`;
-    const text = `Assalamualaikum Bapak/Ibu Orang Tua/Wali dari *${s.full_name}* (Kelas ${s.class_name}).\n\nBerikut akses resmi memantau Poin Prestasi & Kedisiplinan putra/putri Bapak/Ibu di SMK Global Insan:\n👉 Klik langsung tanpa ketik: ${magicLink}\n\n(Atau masukkan NISN: *${s.nisn}* dan PIN Ortu: *${pin}*)`;
+    const text = `Assalamualaikum Bapak/Ibu Orang Tua/Wali dari ${s.full_name} (Kelas ${s.class_name}).\n\nBerikut tautan resmi untuk memantau Poin Prestasi & Kedisiplinan putra/putri Bapak/Ibu di SMK Global Insan:\n${magicLink}\n\nData Akses Manual:\nNISN: ${s.nisn}\nPIN Orang Tua: ${pin}`;
     const cleanPhone = (s.parent_phone_wa || "").replace(/\D/g, "").replace(/^0/, "62");
     const waUrl = cleanPhone
       ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
       : `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const exportStudentPinsExcel = async () => {
+    if (filtered.length === 0) return;
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const headers = [
+      "NISN",
+      "Nama Lengkap Siswa",
+      "Kelas",
+      "Wali Kelas",
+      "PIN Orang Tua (4 Digit)",
+      "Poin Apresiasi (+)",
+      "Poin Pelanggaran (-)",
+      "Skor Akhir",
+      "Link Akses Langsung Ortu",
+    ];
+    const rows = filtered.map((s) => {
+      const pin = getStudentPin(s);
+      return [
+        s.nisn,
+        s.full_name,
+        s.class_name,
+        s.wali_kelas_name,
+        pin,
+        s.total_positive_points,
+        s.total_violation_points,
+        s.current_score,
+        `${origin}/ortu?nisn=${s.nisn}&pin=${pin}`,
+      ];
+    });
+    try {
+      const XLSX = await loadXlsxLibrary();
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      ws["!cols"] = [
+        { wch: 14 },
+        { wch: 28 },
+        { wch: 10 },
+        { wch: 22 },
+        { wch: 18 },
+        { wch: 16 },
+        { wch: 18 },
+        { wch: 12 },
+        { wch: 48 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Daftar PIN Ortu");
+      XLSX.writeFile(wb, `Daftar_Siswa_dan_PIN_Ortu_${classFilter === "ALL" ? "Semua_Kelas" : classFilter}.xlsx`);
+    } catch {
+      alert("Gagal mengekspor file Excel.");
+    }
   };
 
   const handleExecutePromote = async () => {
@@ -304,43 +354,54 @@ export default function SiswaListPage() {
           <h1 className="text-xl font-extrabold text-slate-900">Daftar Siswa ({activeTotal} Aktif)</h1>
           <p className="text-xs text-slate-500">Kelola siswa lintas tahun ajaran — foto placeholder otomatis siap diganti oleh Admin/Guru.</p>
         </div>
-        {user.role === "admin" && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => {
-                setAcademicTab("promote");
-                setConfirmKeyword("");
-                setClearErr("");
-                setClearAllModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 transition shadow-xs"
-              title="Kenaikan kelas tahun ajaran baru atau opsi kosongkan siswa"
-            >
-              <GraduationCap className="w-4 h-4 text-indigo-600" />
-              Tahun Ajaran Baru (Naik Kelas)
-            </button>
-            <button
-              onClick={() => {
-                setImportError("");
-                setPreviewStudents([]);
-                setPreviewClasses([]);
-                setPastedText("");
-                setImportModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Import Excel / Presensi Dapodik
-            </button>
-            <button
-              onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Siswa
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={exportStudentPinsExcel}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            title="Unduh daftar siswa beserta 4 digit PIN Orang Tua untuk dibagikan Wali Kelas"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-600" />
+            Export Daftar &amp; PIN Ortu
+          </button>
+          {user.role === "admin" && (
+            <>
+              <button
+                onClick={() => {
+                  setAcademicTab("promote");
+                  setConfirmKeyword("");
+                  setClearErr("");
+                  setClearAllModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+                title="Kenaikan kelas tahun ajaran baru atau opsi kosongkan siswa"
+              >
+                <GraduationCap className="w-4 h-4 text-slate-600" />
+                Tahun Ajaran Baru
+              </button>
+              <button
+                onClick={() => {
+                  setImportError("");
+                  setPreviewStudents([]);
+                  setPreviewClasses([]);
+                  setPastedText("");
+                  setImportModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                Import Excel
+              </button>
+              <button
+                onClick={openAddModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Siswa
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {importResult && (
@@ -402,11 +463,12 @@ export default function SiswaListPage() {
                 <th className="px-4 py-3 font-semibold">Siswa / NISN</th>
                 <th className="px-4 py-3 font-semibold">Kelas</th>
                 <th className="px-4 py-3 font-semibold">Wali Kelas</th>
+                <th className="px-3 py-3 font-semibold text-center">PIN Ortu</th>
                 <th className="px-3 py-3 font-semibold text-center text-emerald-700">+ Apresiasi</th>
                 <th className="px-3 py-3 font-semibold text-center text-rose-700">- Pelanggaran</th>
                 <th className="px-4 py-3 font-semibold text-right">Skor Akhir</th>
                 <th className="px-4 py-3 font-semibold">Tahapan</th>
-                <th className="px-4 py-3 font-semibold text-right">Aksi &amp; Akun Ortu</th>
+                <th className="px-4 py-3 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -445,6 +507,14 @@ export default function SiswaListPage() {
                     <td className="px-4 py-3 font-semibold text-slate-800">{s.class_name}</td>
                     <td className="px-4 py-3 text-slate-600">{s.wali_kelas_name}</td>
                     <td className="px-3 py-3 text-center">
+                      <span
+                        title="PIN unik Orang Tua (dibuat otomatis oleh sistem, dapat diubah Admin)"
+                        className="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono font-semibold text-slate-700 text-[11px]"
+                      >
+                        {getStudentPin(s)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-center">
                       {s.total_positive_points > 0 ? (
                         <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 font-mono font-bold text-emerald-700">
                           +{s.total_positive_points}
@@ -473,8 +543,8 @@ export default function SiswaListPage() {
                         <button
                           type="button"
                           onClick={() => shareParentWa(s)}
-                          title={`Kirim Link Cek Poin WA ke Orang Tua ${s.full_name} (PIN: ${getStudentPin(s)})`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-bold text-[11px] transition"
+                          title={`Kirim tautan & PIN Ortu (${getStudentPin(s)}) via WhatsApp`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-emerald-700 hover:border-emerald-200 font-semibold text-[11px] transition"
                         >
                           <MessageCircle className="w-3 h-3" /> WA Ortu
                         </button>
@@ -587,7 +657,22 @@ export default function SiswaListPage() {
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">PIN Ortu (4 Digit)</label>
-                  <input value={formPin} onChange={(e) => setFormPin(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Otomatis" className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold" />
+                  <div className="flex gap-1">
+                    <input
+                      value={formPin}
+                      onChange={(e) => setFormPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Otomatis"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormPin(String(Math.floor(1000 + Math.random() * 9000)))}
+                      title="Buat 4 digit PIN acak baru"
+                      className="px-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-600"
+                    >
+                      <Shuffle className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -683,7 +768,7 @@ export default function SiswaListPage() {
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                🎓 Naikkan Kelas (Disarankan)
+                Naikkan Kelas (Disarankan)
               </button>
               <button
                 type="button"
@@ -694,7 +779,7 @@ export default function SiswaListPage() {
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                🗑️ Kosongkan / Hapus Semua
+                Kosongkan / Hapus Semua
               </button>
             </div>
 
@@ -732,7 +817,7 @@ export default function SiswaListPage() {
                         />
                         <div>
                           <div className="font-bold text-[11px]">
-                            📌 Wariskan &amp; Akumulasi Poin ke Tahun Berikutnya (Standar Kebijakan 3–4 Tahun)
+                            Wariskan &amp; Akumulasi Poin ke Tahun Berikutnya (Standar 3–4 Tahun)
                           </div>
                           <div className="text-[10px] opacity-90">
                             Poin pelanggaran &amp; prestasi Kelas X–XI diwariskan berlanjut ke kelas di atasnya sebagai bahan pertimbangan kebijakan sekolah.
@@ -754,7 +839,7 @@ export default function SiswaListPage() {
                         />
                         <div>
                           <div className="font-bold text-[11px]">
-                            ✨ Putihkan Skor Tahun Aktif ke 0 (Riwayat Lama Tetap Abadi di Buku Siswa)
+                            Putihkan Skor Tahun Aktif ke 0 (Riwayat Lama Tetap Tersimpan)
                           </div>
                         </div>
                       </label>

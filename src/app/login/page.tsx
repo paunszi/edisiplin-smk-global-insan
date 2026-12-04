@@ -102,8 +102,8 @@ export default function LoginPage() {
 
         {mode === "demo" && (
           <div className="pt-4 border-t border-slate-200 space-y-2.5">
-            <div className="text-xs font-bold text-slate-700 text-center flex items-center justify-center gap-1.5">
-              <span>⚡ Login Cepat (Mode Demo Pengujian)</span>
+            <div className="text-xs font-semibold text-slate-600 text-center">
+              Simulasi Login Cepat (Mode Demo)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button

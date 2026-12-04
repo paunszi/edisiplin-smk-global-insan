@@ -10,6 +10,7 @@ import {
   SEED_STAFF,
   SEED_STUDENTS,
   SEED_WARNING_LOGS,
+  generateDefaultPinFromNisn,
   getStudentPin,
 } from "@/lib/seed-data";
 import type {
@@ -26,7 +27,7 @@ import type {
   WarningLog,
 } from "@/types/database";
 
-const STORAGE_KEY = "edisiplin_gi_demo_v4";
+const STORAGE_KEY = "edisiplin_gi_demo_v5";
 const GATE_SESSION_KEY = "edisiplin_gi_gate_unlocked_v1";
 const SCHOOL_CODE_KEY = "edisiplin_gi_school_code_v1";
 const DEFAULT_SCHOOL_CODE = "SMKGI2026";
@@ -730,7 +731,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             grade_level: st.grade_level,
             wali_kelas_name: st.wali_kelas_name,
             parent_phone_wa: null,
-            parent_pin: String(st.nisn || "").slice(-4),
+            parent_pin: generateDefaultPinFromNisn(String(st.nisn || "")),
             avatar_url: st.avatar_url ?? null,
             is_active: true,
             current_score: st.current_score ?? Math.max(0, vPts - pPts),
@@ -1078,7 +1079,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         grade_level: cls.grade_level,
         wali_kelas_name: cls.wali_kelas_name,
         parent_phone_wa: input.parent_phone_wa?.trim() || null,
-        parent_pin: input.parent_pin?.trim() || input.nisn.trim().slice(-4),
+        parent_pin: input.parent_pin?.trim() || generateDefaultPinFromNisn(input.nisn.trim()),
         avatar_url: input.avatar_data_url || null,
         is_active: true,
       };
@@ -1162,7 +1163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 grade_level: nextCls.grade_level,
                 wali_kelas_name: nextCls.wali_kelas_name,
                 parent_phone_wa: input.parent_phone_wa !== undefined ? input.parent_phone_wa?.trim() || null : s.parent_phone_wa,
-                parent_pin: input.parent_pin !== undefined ? input.parent_pin?.trim() || nextNisn.slice(-4) : s.parent_pin,
+                parent_pin: input.parent_pin !== undefined ? input.parent_pin?.trim() || generateDefaultPinFromNisn(nextNisn) : s.parent_pin,
                 is_active: input.is_active !== undefined ? input.is_active : s.is_active,
                 avatar_url: nextAvatar,
               }

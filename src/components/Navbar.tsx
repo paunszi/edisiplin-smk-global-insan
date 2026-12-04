@@ -110,13 +110,13 @@ export function Navbar() {
               <>
                 <Link
                   href="/ortu"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition ${
                     pathname === "/ortu"
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      ? "bg-blue-700 text-white border-blue-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  👨‍👩‍👦 Portal Ortu
+                  Portal Ortu
                 </Link>
                 <button
                   onClick={() => setRulesOpen(true)}
@@ -194,15 +194,15 @@ export function Navbar() {
                 <Link
                   href="/ortu"
                   onClick={() => setMobileOpen(false)}
-                  className="w-full py-2 text-center rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                  className="w-full py-2 text-center rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold"
                 >
-                  👨‍👩‍👦 Portal Cek Poin Anak (Khusus Ortu)
+                  Portal Orang Tua / Wali
                 </Link>
                 <button
                   onClick={() => { setRulesOpen(true); setMobileOpen(false); }}
                   className="w-full py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700"
                 >
-                  📖 Tata Tertib &amp; Cara Tebus Poin
+                  Tata Tertib &amp; Penebusan Poin
                 </button>
                 <button
                   onClick={() => {
@@ -212,7 +212,7 @@ export function Navbar() {
                   }}
                   className="w-full py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
                 >
-                  🔒 Kunci Gerbang Akses Web
+                  Kunci Gerbang Akses
                 </button>
                 <Link
                   href="/login"

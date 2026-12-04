@@ -254,11 +254,11 @@ function CatatFormInner() {
                 setSelectedCategory("");
                 setSelectedRuleId("");
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                 recordType === "violation" ? "bg-rose-600 text-white shadow-xs" : "text-slate-600 hover:bg-white"
               }`}
             >
-              ⚠️ Pelanggaran (-)
+              Pelanggaran (-)
             </button>
             <button
               type="button"
@@ -267,11 +267,11 @@ function CatatFormInner() {
                 setSelectedCategory("");
                 setSelectedRuleId("");
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                 recordType === "redemption" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-white"
               }`}
             >
-              🌟 Apresiasi / Tebus (+)
+              Apresiasi / Tebus (+)
             </button>
           </div>
 
@@ -330,8 +330,8 @@ function CatatFormInner() {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="text-[11px] font-extrabold text-blue-900 uppercase tracking-wide">
-                  ✅ Siswa Terpilih ({selectedStudents.length} Orang):
+                <div className="text-[11px] font-bold text-slate-700">
+                  Siswa Terpilih ({selectedStudents.length} orang):
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {selectedStudents.map((s) => (
@@ -502,11 +502,11 @@ function CatatFormInner() {
                 onClick={() => setSelectedCategory("CUSTOM")}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition ${
                   isCustom
-                    ? "bg-blue-700 text-white border-blue-700 shadow-xs"
-                    : "bg-blue-50/60 text-blue-800 border-blue-200 hover:bg-blue-100"
+                    ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
                 }`}
               >
-                ✏️ Lainnya (Tulis Sendiri)
+                Lainnya (Alasan Kustom)
               </button>
             </div>
           </div>
