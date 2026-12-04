@@ -10,6 +10,7 @@ import {
   SEED_STAFF,
   SEED_STUDENTS,
   SEED_WARNING_LOGS,
+  getStudentPin,
 } from "@/lib/seed-data";
 import type {
   GradeLevel,
@@ -25,7 +26,10 @@ import type {
   WarningLog,
 } from "@/types/database";
 
-const STORAGE_KEY = "edisiplin_gi_demo_v3";
+const STORAGE_KEY = "edisiplin_gi_demo_v4";
+const GATE_SESSION_KEY = "edisiplin_gi_gate_unlocked_v1";
+const SCHOOL_CODE_KEY = "edisiplin_gi_school_code_v1";
+const DEFAULT_SCHOOL_CODE = "SMKGI2026";
 
 interface CreateRecordInput {
   student_id: string;
@@ -49,6 +53,7 @@ interface CreateStudentInput {
   gender: "L" | "P";
   class_id: string;
   parent_phone_wa: string | null;
+  parent_pin?: string | null;
   avatar_file?: Blob | null;
   avatar_data_url?: string | null;
 }
@@ -60,6 +65,7 @@ interface UpdateStudentInput {
   gender?: "L" | "P";
   class_id?: string;
   parent_phone_wa?: string | null;
+  parent_pin?: string | null;
   is_active?: boolean;
   avatar_file?: Blob | null;
   avatar_data_url?: string | null;
@@ -113,13 +119,38 @@ export interface PublicSearchHit {
   wali_kelas_name: string;
   avatar_url: string | null;
   current_score: number;
+  total_violation_points: number;
+  total_positive_points: number;
   has_instant_out: boolean;
+}
+
+export interface LogWarningExtra {
+  parentAttended?: boolean;
+  followUpPlan?: string | null;
 }
 
 interface AppContextValue {
   mode: "supabase" | "demo";
   loading: boolean;
   user: StaffProfile | null;
+  // School Security Gate
+  schoolAccessCode: string;
+  isGateUnlocked: boolean;
+  unlockGate: (code: string) => boolean;
+  unlockGateDemo: () => void;
+  lockGate: () => void;
+  updateSchoolAccessCode: (newCode: string) => { ok: boolean; error?: string };
+  // Parent Portal Access
+  verifyParentAccess: (
+    nisnOrQuery: string,
+    pin: string
+  ) => Promise<{
+    ok: boolean;
+    student?: StudentWithScore;
+    records?: PointRecord[];
+    warnings?: WarningLog[];
+    error?: string;
+  }>;
   classes: SchoolClass[];
   students: StudentWithScore[];
   rules: Rule[];
@@ -141,6 +172,10 @@ interface AppContextValue {
   getPublicStudentByNisn: (nisn: string) => Promise<{ student: StudentWithScore; records: PointRecord[] } | null>;
   // Point Records
   createPointRecord: (input: CreateRecordInput) => Promise<{ ok: boolean; error?: string }>;
+  createPointRecordsBatch: (
+    studentIds: string[],
+    commonInput: Omit<CreateRecordInput, "student_id">
+  ) => Promise<{ ok: boolean; count: number; error?: string }>;
   verifyPointRecord: (recordId: string, decision: "approved" | "rejected", adjustedPoints?: number, reason?: string) => Promise<{ ok: boolean; error?: string }>;
   voidPointRecord: (recordId: string, reason: string) => Promise<{ ok: boolean; error?: string }>;
   cancelPendingRecord: (recordId: string, reason?: string) => Promise<{ ok: boolean; error?: string }>;
@@ -149,7 +184,7 @@ interface AppContextValue {
   updateStudent: (studentId: string, input: UpdateStudentInput) => Promise<{ ok: boolean; error?: string }>;
   deleteStudent: (studentId: string) => Promise<{ ok: boolean; error?: string }>;
   clearAllStudents: () => Promise<{ ok: boolean; error?: string }>;
-  promoteAcademicYear: () => Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }>;
+  promoteAcademicYear: (options?: { resetPoints?: boolean }) => Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }>;
   updateStudentAvatar: (studentId: string, blob: Blob | null, dataUrl: string | null) => Promise<{ ok: boolean; error?: string }>;
   updateStudentPhone: (studentId: string, phone: string) => Promise<void>;
   importStudentsBulk: (items: CreateStudentInput[]) => Promise<{ added: number; skipped: number }>;
@@ -163,7 +198,14 @@ interface AppContextValue {
   addRule: (input: CreateRuleInput) => Promise<{ ok: boolean; error?: string }>;
   toggleRuleActive: (ruleId: string) => Promise<void>;
   deleteRule: (ruleId: string) => Promise<{ ok: boolean; error?: string }>;
-  logWarningIssued: (studentId: string, stage: number, actionType: string, scoreSnapshot: number, notes?: string) => Promise<void>;
+  logWarningIssued: (
+    studentId: string,
+    stage: number,
+    actionType: string,
+    scoreSnapshot: number,
+    notes?: string,
+    extra?: LogWarningExtra
+  ) => Promise<void>;
   resetDemoData: () => void;
   refreshData: () => Promise<void>;
 }
@@ -172,28 +214,37 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 function computeScores(students: Student[], records: PointRecord[]): StudentWithScore[] {
   const studentResetMap = new Map<string, string | null>(students.map((s) => [s.id, s.score_reset_at || null]));
-  const scoreMap = new Map<string, number>();
+  const violationMap = new Map<string, number>();
+  const positiveMap = new Map<string, number>();
   const outMap = new Map<string, boolean>();
 
   for (const r of records) {
     if (r.status !== "approved") continue;
     const resetAt = studentResetMap.get(r.student_id);
     if (resetAt && r.incident_at < resetAt) {
-      // Catatan pelanggaran/penebusan tahun ajaran sebelumnya:
-      // Tetap tersimpan di buku riwayat digital, namun poin aktif tahun ini mulai dari 0
+      // Hanya dilewati apabila admin secara eksplisit mengaktifkan opsi pemutihan manual
       continue;
     }
-    const prev = scoreMap.get(r.student_id) ?? 0;
-    const delta = r.record_type === "violation" ? r.points : -r.points;
-    scoreMap.set(r.student_id, prev + delta);
+    if (r.record_type === "violation") {
+      violationMap.set(r.student_id, (violationMap.get(r.student_id) ?? 0) + r.points);
+    } else {
+      positiveMap.set(r.student_id, (positiveMap.get(r.student_id) ?? 0) + r.points);
+    }
     if (r.is_instant_out) outMap.set(r.student_id, true);
   }
 
-  return students.map((s) => ({
-    ...s,
-    current_score: Math.max(0, scoreMap.get(s.id) ?? 0),
-    has_instant_out: Boolean(outMap.get(s.id)),
-  }));
+  return students.map((s) => {
+    const vPts = violationMap.get(s.id) ?? 0;
+    const pPts = positiveMap.get(s.id) ?? 0;
+    return {
+      ...s,
+      parent_pin: getStudentPin(s),
+      total_violation_points: vPts,
+      total_positive_points: pPts,
+      current_score: Math.max(0, vPts - pPts),
+      has_instant_out: Boolean(outMap.get(s.id)),
+    };
+  });
 }
 
 async function uploadPhotoToSupabase(folder: string, blob: Blob): Promise<string | null> {
@@ -216,6 +267,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [records, setRecords] = useState<PointRecord[]>(SEED_DEMO_RECORDS);
   const [staffList, setStaffList] = useState<StaffProfile[]>(SEED_STAFF);
   const [warningLogs, setWarningLogs] = useState<WarningLog[]>(SEED_WARNING_LOGS);
+  const [schoolAccessCode, setSchoolAccessCode] = useState<string>(DEFAULT_SCHOOL_CODE);
+  const [isGateUnlocked, setIsGateUnlocked] = useState<boolean>(false);
 
   // In-session temporary NEW badges & left-side notifications (cleared on refresh)
   const [newStudentIds, setNewStudentIds] = useState<string[]>([]);
@@ -316,6 +369,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     async function init() {
+      if (typeof window !== "undefined") {
+        try {
+          const savedCode = window.localStorage.getItem(SCHOOL_CODE_KEY);
+          if (savedCode && savedCode.trim()) setSchoolAccessCode(savedCode.trim());
+          const unlocked = window.sessionStorage.getItem(GATE_SESSION_KEY) === "1";
+          if (unlocked) setIsGateUnlocked(true);
+        } catch {
+          // ignore storage errors
+        }
+      }
       if (mode === "demo") {
         try {
           const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -363,6 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (!active) return;
       setUser(staffUser);
+      if (staffUser) setIsGateUnlocked(true);
       await loadSupabaseData(staffUser);
       if (active) setLoading(false);
     }
@@ -375,6 +439,115 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const students = useMemo(() => computeScores(rawStudents, records), [rawStudents, records]);
   const pendingCount = useMemo(() => records.filter((r) => r.status === "pending").length, [records]);
+
+  const unlockGate = useCallback(
+    (code: string): boolean => {
+      const cleaned = code.trim().toUpperCase();
+      if (cleaned === schoolAccessCode.trim().toUpperCase()) {
+        setIsGateUnlocked(true);
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(GATE_SESSION_KEY, "1");
+          } catch {
+            // ignore
+          }
+        }
+        return true;
+      }
+      return false;
+    },
+    [schoolAccessCode]
+  );
+
+  const unlockGateDemo = useCallback(() => {
+    setIsGateUnlocked(true);
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(GATE_SESSION_KEY, "1");
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const lockGate = useCallback(() => {
+    setIsGateUnlocked(false);
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(GATE_SESSION_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const updateSchoolAccessCode = useCallback(
+    (newCode: string): { ok: boolean; error?: string } => {
+      if (!user || user.role !== "admin") return { ok: false, error: "Khusus Admin/BK." };
+      const clean = newCode.trim().toUpperCase();
+      if (clean.length < 4) return { ok: false, error: "Kode akses sekolah minimal 4 karakter." };
+      setSchoolAccessCode(clean);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(SCHOOL_CODE_KEY, clean);
+        } catch {
+          // ignore
+        }
+      }
+      return { ok: true };
+    },
+    [user]
+  );
+
+  const verifyParentAccess = useCallback(
+    async (
+      nisnOrQuery: string,
+      pin: string
+    ): Promise<{
+      ok: boolean;
+      student?: StudentWithScore;
+      records?: PointRecord[];
+      warnings?: WarningLog[];
+      error?: string;
+    }> => {
+      const q = nisnOrQuery.trim().toLowerCase();
+      const p = pin.trim();
+      if (!q || !p) {
+        return { ok: false, error: "Mohon isi NISN / Nama Anak beserta 4 digit PIN Orang Tua." };
+      }
+
+      // Cari berdasarkan NISN persis terlebih dahulu, atau kecocokan nama
+      const candidates = students.filter(
+        (s) => s.nisn.toLowerCase() === q || s.full_name.toLowerCase() === q || s.nisn.includes(q) || s.full_name.toLowerCase().includes(q)
+      );
+      if (candidates.length === 0) {
+        return { ok: false, error: "Data siswa tidak ditemukan. Periksa kembali NISN atau ejaan nama anak." };
+      }
+
+      const matched = candidates.find((s) => getStudentPin(s) === p);
+      if (!matched) {
+        return {
+          ok: false,
+          error: "PIN Orang Tua tidak sesuai. Hubungi Wali Kelas untuk mendapatkan 4 digit PIN Anak Anda.",
+        };
+      }
+
+      const stuRecords = records
+        .filter((r) => r.student_id === matched.id && r.status === "approved")
+        .sort((a, b) => new Date(b.incident_at).getTime() - new Date(a.incident_at).getTime());
+      const stuWarnings = warningLogs
+        .filter((w) => w.student_id === matched.id)
+        .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+
+      return {
+        ok: true,
+        student: matched,
+        records: stuRecords,
+        warnings: stuWarnings,
+      };
+    },
+    [students, records, warningLogs]
+  );
 
   const login = useCallback(
     async (usernameOrEmail: string, password: string): Promise<{ ok: boolean; error?: string }> => {
@@ -455,6 +628,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         avatar_url: rawProf.avatar_url ?? null,
       };
       setUser(staffUser);
+      if (staffUser) setIsGateUnlocked(true);
       await loadSupabaseData(staffUser);
       return { ok: true };
     },
@@ -492,7 +666,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!sb) return [];
         const { data, error } = await sb.rpc("search_students_public", { search_query: cleaned });
         if (error || !data) return [];
-        return (data as PublicSearchHit[]).map((d) => ({ ...d, avatar_url: d.avatar_url ?? null }));
+        return (data as PublicSearchHit[]).map((d) => ({
+          ...d,
+          avatar_url: d.avatar_url ?? null,
+          total_violation_points: d.total_violation_points ?? d.current_score ?? 0,
+          total_positive_points: d.total_positive_points ?? 0,
+        }));
       }
 
       const lower = cleaned.toLowerCase();
@@ -507,6 +686,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           wali_kelas_name: s.wali_kelas_name,
           avatar_url: s.avatar_url,
           current_score: s.current_score,
+          total_violation_points: s.total_violation_points,
+          total_positive_points: s.total_positive_points,
           has_instant_out: s.has_instant_out,
         }));
     },
@@ -522,6 +703,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const { data, error } = await sb.rpc("get_student_timeline_public", { target_nisn: cleaned });
         if (error || !data || !data.student) return null;
         const st = data.student;
+        const mappedRecs = (data.records || []).map((r: Record<string, unknown>) => ({
+          ...r,
+          student_id: st.student_id,
+          rule_id: null,
+          custom_title: null,
+          status: "approved",
+          reported_by: null,
+          verified_by: null,
+          status_reason: null,
+          verified_at: null,
+          created_at: r.incident_at,
+        })) as PointRecord[];
+        const vPts = mappedRecs.filter((r) => r.record_type === "violation").reduce((acc, r) => acc + r.points, 0);
+        const pPts = mappedRecs.filter((r) => r.record_type === "redemption").reduce((acc, r) => acc + r.points, 0);
         return {
           student: {
             id: st.student_id,
@@ -535,23 +730,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             grade_level: st.grade_level,
             wali_kelas_name: st.wali_kelas_name,
             parent_phone_wa: null,
+            parent_pin: String(st.nisn || "").slice(-4),
             avatar_url: st.avatar_url ?? null,
             is_active: true,
-            current_score: st.current_score ?? 0,
+            current_score: st.current_score ?? Math.max(0, vPts - pPts),
+            total_violation_points: vPts,
+            total_positive_points: pPts,
             has_instant_out: Boolean(st.has_instant_out),
           },
-          records: (data.records || []).map((r: Record<string, unknown>) => ({
-            ...r,
-            student_id: st.student_id,
-            rule_id: null,
-            custom_title: null,
-            status: "approved",
-            reported_by: null,
-            verified_by: null,
-            status_reason: null,
-            verified_at: null,
-            created_at: r.incident_at,
-          })) as PointRecord[],
+          records: mappedRecs,
         };
       }
 
@@ -569,11 +756,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (input: CreateRecordInput): Promise<{ ok: boolean; error?: string }> => {
       if (!user) return { ok: false, error: "Harus login sebagai Guru atau Admin/BK." };
       const isAdmin = user.role === "admin";
-      if (!isAdmin && input.record_type === "redemption") {
-        return { ok: false, error: "Hanya Admin/BK yang dapat mencatat penebusan poin." };
-      }
-
       const nowIso = new Date().toISOString();
+      const stuObj = rawStudents.find((s) => s.id === input.student_id);
+      const clsObj = classes.find((c) => c.id === stuObj?.class_id);
 
       if (mode === "supabase") {
         const sb = getSupabaseBrowserClient();
@@ -615,7 +800,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const newRec: PointRecord = {
-        id: `rec-${Date.now()}`,
+        id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         student_id: input.student_id,
         rule_id: input.rule_id,
         record_type: input.record_type,
@@ -632,6 +817,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         verified_by: isAdmin ? user.id : null,
         verified_by_name: isAdmin ? user.full_name : null,
         status_reason: null,
+        grade_level_snapshot: stuObj?.grade_level || "X",
+        academic_year_snapshot: clsObj?.academic_year || "2026/2027",
         incident_at: input.incident_at || nowIso,
         verified_at: isAdmin ? nowIso : null,
         created_at: nowIso,
@@ -641,7 +828,97 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       persistDemo({ records: next });
       return { ok: true };
     },
-    [user, mode, records, persistDemo, loadSupabaseData]
+    [user, mode, rawStudents, classes, records, persistDemo, loadSupabaseData]
+  );
+
+  const createPointRecordsBatch = useCallback(
+    async (
+      studentIds: string[],
+      commonInput: Omit<CreateRecordInput, "student_id">
+    ): Promise<{ ok: boolean; count: number; error?: string }> => {
+      if (!user) return { ok: false, count: 0, error: "Harus login sebagai Guru atau Admin/BK." };
+      const uniqueIds = Array.from(new Set(studentIds.filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return { ok: false, count: 0, error: "Pilih minimal 1 siswa terlebih dahulu." };
+      }
+
+      const isAdmin = user.role === "admin";
+      const nowIso = new Date().toISOString();
+
+      if (mode === "supabase") {
+        const sb = getSupabaseBrowserClient();
+        if (!sb) return { ok: false, count: 0, error: "Supabase client error." };
+
+        let sharedUploadedUrl: string | null = null;
+        if (commonInput.evidence_file) {
+          try {
+            sharedUploadedUrl = await uploadPhotoToSupabase(`evidence/batch-${Date.now()}`, commonInput.evidence_file);
+          } catch (err) {
+            return { ok: false, count: 0, error: `Gagal upload foto: ${err instanceof Error ? err.message : "Error"}` };
+          }
+        }
+
+        const payloads = uniqueIds.map((student_id) => ({
+          student_id,
+          rule_id: commonInput.rule_id,
+          record_type: commonInput.record_type,
+          custom_title: commonInput.custom_title,
+          category_snapshot: commonInput.category_snapshot,
+          title_snapshot: commonInput.title_snapshot,
+          points: commonInput.points,
+          is_instant_out: commonInput.is_instant_out,
+          notes: commonInput.notes,
+          evidence_url: sharedUploadedUrl,
+          status: isAdmin ? "approved" : "pending",
+          reported_by: user.id,
+          reported_by_name: user.full_name,
+          verified_by: isAdmin ? user.id : null,
+          verified_by_name: isAdmin ? user.full_name : null,
+          incident_at: commonInput.incident_at || nowIso,
+          verified_at: isAdmin ? nowIso : null,
+        }));
+
+        const { error } = await sb.from("point_records").insert(payloads);
+        if (error) return { ok: false, count: 0, error: error.message };
+        await loadSupabaseData(user);
+        return { ok: true, count: uniqueIds.length };
+      }
+
+      const createdList: PointRecord[] = uniqueIds.map((student_id, idx) => {
+        const stuObj = rawStudents.find((s) => s.id === student_id);
+        const clsObj = classes.find((c) => c.id === stuObj?.class_id);
+        return {
+          id: `rec-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          student_id,
+          rule_id: commonInput.rule_id,
+          record_type: commonInput.record_type,
+          custom_title: commonInput.custom_title,
+          category_snapshot: commonInput.category_snapshot,
+          title_snapshot: commonInput.title_snapshot,
+          points: commonInput.points,
+          is_instant_out: commonInput.is_instant_out,
+          notes: commonInput.notes,
+          evidence_url: commonInput.evidence_data_url || null,
+          status: isAdmin ? "approved" : "pending",
+          reported_by: user.id,
+          reported_by_name: user.full_name,
+          verified_by: isAdmin ? user.id : null,
+          verified_by_name: isAdmin ? user.full_name : null,
+          status_reason: null,
+          grade_level_snapshot: stuObj?.grade_level || "X",
+          academic_year_snapshot: clsObj?.academic_year || "2026/2027",
+          incident_at: commonInput.incident_at || nowIso,
+          verified_at: isAdmin ? nowIso : null,
+          created_at: nowIso,
+        };
+      });
+
+      const next = [...createdList, ...records];
+      setRecords(next);
+      persistDemo({ records: next });
+      return { ok: true, count: uniqueIds.length };
+    },
+    [user, mode, rawStudents, classes, records, persistDemo, loadSupabaseData]
   );
 
   const verifyPointRecord = useCallback(
@@ -801,6 +1078,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         grade_level: cls.grade_level,
         wali_kelas_name: cls.wali_kelas_name,
         parent_phone_wa: input.parent_phone_wa?.trim() || null,
+        parent_pin: input.parent_pin?.trim() || input.nisn.trim().slice(-4),
         avatar_url: input.avatar_data_url || null,
         is_active: true,
       };
@@ -884,6 +1162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 grade_level: nextCls.grade_level,
                 wali_kelas_name: nextCls.wali_kelas_name,
                 parent_phone_wa: input.parent_phone_wa !== undefined ? input.parent_phone_wa?.trim() || null : s.parent_phone_wa,
+                parent_pin: input.parent_pin !== undefined ? input.parent_pin?.trim() || nextNisn.slice(-4) : s.parent_pin,
                 is_active: input.is_active !== undefined ? input.is_active : s.is_active,
                 avatar_url: nextAvatar,
               }
@@ -945,74 +1224,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [user, mode, persistDemo, loadSupabaseData]);
 
-  const promoteAcademicYear = useCallback(async (): Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }> => {
-    if (!user || user.role !== "admin") return { ok: false, countPromoted: 0, countGraduated: 0, error: "Hanya Admin/BK yang berhak melakukan kenaikan kelas." };
-
-    const nowIso = new Date().toISOString();
-    let countPromoted = 0;
-    let countGraduated = 0;
-
-    const updated = rawStudents.map((s) => {
-      let nextGrade: GradeLevel = s.grade_level;
-      let nextClassId = s.class_id;
-      let nextClassName = s.class_name;
-      let nextWali = s.wali_kelas_name;
-      let isActive = s.is_active;
-
-      if (s.grade_level === "X") {
-        nextGrade = "XI";
-        const matched = classes.find((c) => c.grade_level === "XI" && c.major === s.major) ||
-                        classes.find((c) => c.grade_level === "XI");
-        if (matched) {
-          nextClassId = matched.id;
-          nextClassName = matched.name;
-          nextWali = matched.wali_kelas_name;
-        }
-        countPromoted++;
-      } else if (s.grade_level === "XI") {
-        nextGrade = "XII";
-        const matched = classes.find((c) => c.grade_level === "XII" && c.major === s.major) ||
-                        classes.find((c) => c.grade_level === "XII");
-        if (matched) {
-          nextClassId = matched.id;
-          nextClassName = matched.name;
-          nextWali = matched.wali_kelas_name;
-        }
-        countPromoted++;
-      } else if (s.grade_level === "XII") {
-        isActive = false;
-        countGraduated++;
+  const promoteAcademicYear = useCallback(
+    async (options?: { resetPoints?: boolean }): Promise<{ ok: boolean; countPromoted: number; countGraduated: number; error?: string }> => {
+      if (!user || user.role !== "admin") {
+        return { ok: false, countPromoted: 0, countGraduated: 0, error: "Hanya Admin/BK yang berhak melakukan kenaikan kelas." };
       }
 
-      return {
-        ...s,
-        grade_level: nextGrade,
-        class_id: nextClassId,
-        class_name: nextClassName,
-        wali_kelas_name: nextWali,
-        is_active: isActive,
-        score_reset_at: nowIso,
-      };
-    });
+      const shouldReset = Boolean(options?.resetPoints);
+      const nowIso = new Date().toISOString();
+      let countPromoted = 0;
+      let countGraduated = 0;
 
-    if (mode === "supabase") {
-      const sb = getSupabaseBrowserClient();
-      if (!sb) return { ok: false, countPromoted: 0, countGraduated: 0, error: "Supabase client tidak siap." };
-      for (const st of updated) {
-        await sb.from("students").update({
-          grade_level: st.grade_level,
-          class_id: st.class_id,
-          is_active: st.is_active,
-        }).eq("id", st.id);
+      const updated = rawStudents.map((s) => {
+        let nextGrade: GradeLevel = s.grade_level;
+        let nextClassId = s.class_id;
+        let nextClassName = s.class_name;
+        let nextWali = s.wali_kelas_name;
+        let isActive = s.is_active;
+
+        if (s.grade_level === "X") {
+          nextGrade = "XI";
+          const matched =
+            classes.find((c) => c.grade_level === "XI" && c.major === s.major) ||
+            classes.find((c) => c.grade_level === "XI");
+          if (matched) {
+            nextClassId = matched.id;
+            nextClassName = matched.name;
+            nextWali = matched.wali_kelas_name;
+          }
+          countPromoted++;
+        } else if (s.grade_level === "XI") {
+          nextGrade = "XII";
+          const matched =
+            classes.find((c) => c.grade_level === "XII" && c.major === s.major) ||
+            classes.find((c) => c.grade_level === "XII");
+          if (matched) {
+            nextClassId = matched.id;
+            nextClassName = matched.name;
+            nextWali = matched.wali_kelas_name;
+          }
+          countPromoted++;
+        } else if (s.grade_level === "XII") {
+          isActive = false;
+          countGraduated++;
+        }
+
+        return {
+          ...s,
+          grade_level: nextGrade,
+          class_id: nextClassId,
+          class_name: nextClassName,
+          wali_kelas_name: nextWali,
+          is_active: isActive,
+          // Sesuai kebijakan baru sekolah: default poin DIWARISKAN selama 3–4 tahun (Kelas X-XI-XII)
+          score_reset_at: shouldReset ? nowIso : s.score_reset_at || null,
+        };
+      });
+
+      if (mode === "supabase") {
+        const sb = getSupabaseBrowserClient();
+        if (!sb) return { ok: false, countPromoted: 0, countGraduated: 0, error: "Supabase client tidak siap." };
+        for (const st of updated) {
+          await sb
+            .from("students")
+            .update({
+              grade_level: st.grade_level,
+              class_id: st.class_id,
+              is_active: st.is_active,
+            })
+            .eq("id", st.id);
+        }
+        await loadSupabaseData(user);
+        return { ok: true, countPromoted, countGraduated };
       }
-      await loadSupabaseData(user);
+
+      setRawStudents(updated);
+      persistDemo({ students: updated });
       return { ok: true, countPromoted, countGraduated };
-    }
-
-    setRawStudents(updated);
-    persistDemo({ students: updated });
-    return { ok: true, countPromoted, countGraduated };
-  }, [user, mode, rawStudents, classes, persistDemo, loadSupabaseData]);
+    },
+    [user, mode, rawStudents, classes, persistDemo, loadSupabaseData]
+  );
 
   // Callable by BOTH Admin/BK and Guru so teachers can easily update student photos!
   const updateStudentAvatar = useCallback(
@@ -1445,20 +1736,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logWarningIssued = useCallback(
-    async (studentId: string, stage: number, actionType: string, scoreSnapshot: number, notes?: string) => {
-      if (!user || user.role !== "admin") return;
+    async (
+      studentId: string,
+      stage: number,
+      actionType: string,
+      scoreSnapshot: number,
+      notes?: string,
+      extra?: LogWarningExtra
+    ) => {
+      if (!user) return;
       const nowIso = new Date().toISOString();
+      const issuerLabel =
+        user.role === "guru" && user.wali_class
+          ? `${user.full_name} (Wali Kelas ${user.wali_class})`
+          : user.full_name;
+
       if (mode === "supabase") {
         const sb = getSupabaseBrowserClient();
         if (!sb) return;
+        const combinedNotes = [
+          notes?.trim(),
+          extra?.parentAttended ? "[Orang Tua Hadir/Terkonfirmasi]" : null,
+          extra?.followUpPlan ? `Tindak lanjut: ${extra.followUpPlan.trim()}` : null,
+        ]
+          .filter(Boolean)
+          .join(" • ");
         await sb.from("warning_logs").insert({
           student_id: studentId,
           stage,
           action_type: actionType,
           score_snapshot: scoreSnapshot,
-          notes: notes || null,
+          notes: combinedNotes || null,
           issued_by: user.id,
-          issued_by_name: user.full_name,
+          issued_by_name: issuerLabel,
         });
         await loadSupabaseData(user);
         return;
@@ -1469,8 +1779,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         stage,
         action_type: actionType,
         score_snapshot: scoreSnapshot,
-        notes: notes || null,
-        issued_by_name: user.full_name,
+        notes: notes?.trim() || null,
+        parent_attended: extra?.parentAttended,
+        follow_up_plan: extra?.followUpPlan?.trim() || null,
+        issued_by_role: user.role,
+        issued_by_name: issuerLabel,
         issued_at: nowIso,
       };
       const next = [entry, ...warningLogs];
@@ -1502,6 +1815,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mode,
         loading,
         user,
+        schoolAccessCode,
+        isGateUnlocked,
+        unlockGate,
+        unlockGateDemo,
+        lockGate,
+        updateSchoolAccessCode,
+        verifyParentAccess,
         classes,
         students,
         rules,
@@ -1519,6 +1839,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         searchPublicStudents,
         getPublicStudentByNisn,
         createPointRecord,
+        createPointRecordsBatch,
         verifyPointRecord,
         voidPointRecord,
         cancelPendingRecord,

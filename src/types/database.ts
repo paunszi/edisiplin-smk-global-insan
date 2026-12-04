@@ -37,6 +37,7 @@ export interface Student {
   grade_level: GradeLevel;
   wali_kelas_name: string;
   parent_phone_wa: string | null;
+  parent_pin?: string | null;
   avatar_url: string | null;
   score_reset_at?: string | null;
   is_active: boolean;
@@ -44,6 +45,8 @@ export interface Student {
 
 export interface StudentWithScore extends Student {
   current_score: number;
+  total_violation_points: number;
+  total_positive_points: number;
   has_instant_out: boolean;
 }
 
@@ -75,6 +78,8 @@ export interface PointRecord {
   verified_by: string | null;
   verified_by_name: string | null;
   status_reason: string | null;
+  grade_level_snapshot?: GradeLevel;
+  academic_year_snapshot?: string;
   incident_at: string;
   verified_at: string | null;
   created_at: string;
@@ -87,6 +92,9 @@ export interface WarningLog {
   action_type: string;
   score_snapshot: number;
   notes: string | null;
+  parent_attended?: boolean;
+  follow_up_plan?: string | null;
+  issued_by_role?: StaffRole;
   issued_by_name: string;
   issued_at: string;
 }

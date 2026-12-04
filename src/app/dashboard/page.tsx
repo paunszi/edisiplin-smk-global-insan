@@ -4,9 +4,11 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Award,
   Calendar,
   Camera,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardPlus,
   Clock,
   Download,
@@ -32,7 +34,7 @@ import { RejectRecordModal } from "@/components/RejectRecordModal";
 import type { PointRecord, StudentWithScore } from "@/types/database";
 
 export default function DashboardPage() {
-  const { user, loading, students, classes, records, verifyPointRecord, cancelPendingRecord, voidPointRecord, updateStaff } = useApp();
+  const { user, loading, students, classes, records, warningLogs, verifyPointRecord, cancelPendingRecord, voidPointRecord, updateStaff } = useApp();
   const [adminTab, setAdminTab] = useState<"verify" | "alerts" | "history">("verify");
   const [evidenceRec, setEvidenceRec] = useState<PointRecord | null>(null);
   const [spStudent, setSpStudent] = useState<StudentWithScore | null>(null);
@@ -320,13 +322,22 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
-          <Link
-            href="/catat"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 shadow-xs transition"
-          >
-            <ClipboardPlus className="w-4 h-4" />
-            + Lapor Pelanggaran Baru
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/catat?mode=violation"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 shadow-xs transition"
+            >
+              <ClipboardPlus className="w-4 h-4" />
+              + Lapor Pelanggaran
+            </Link>
+            <Link
+              href="/catat?mode=redemption"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-xs transition"
+            >
+              <Sparkles className="w-4 h-4" />
+              🌟 + Beri Poin Apresiasi
+            </Link>
+          </div>
         </div>
 
         {/* Status Laporan Guru */}
@@ -363,7 +374,14 @@ export default function DashboardPage() {
                         <span className="font-normal text-slate-500">({stu?.class_name})</span>
                       </div>
                       <div className="text-xs text-slate-600 mt-0.5">
-                        {r.title_snapshot} • <span className="font-mono font-bold">+{r.points} pt</span>
+                        {r.title_snapshot} •{" "}
+                        <span
+                          className={`font-mono font-bold ${
+                            r.record_type === "redemption" ? "text-emerald-700" : "text-rose-700"
+                          }`}
+                        >
+                          {r.record_type === "redemption" ? `🌟 +${r.points} pt (Apresiasi)` : `-${r.points} pt`}
+                        </span>
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
                         {formatDateTimeID(r.incident_at)}
@@ -421,9 +439,19 @@ export default function DashboardPage() {
                       <div className="text-[11px] text-slate-500 font-mono">{s.nisn}</div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {s.total_positive_points > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[11px] font-bold">
+                        +{s.total_positive_points}
+                      </span>
+                    )}
+                    {s.total_violation_points > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[11px] font-bold">
+                        -{s.total_violation_points}
+                      </span>
+                    )}
                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badge}`}>{st.shortLabel}</span>
-                    <span className="font-mono text-xs font-bold text-slate-900">{s.current_score} pt</span>
+                    <span className="font-mono text-xs font-bold text-slate-900">Skor: {s.current_score}</span>
                   </div>
                 </Link>
               );
@@ -436,6 +464,8 @@ export default function DashboardPage() {
 
   // === ADMIN / GURU BK DASHBOARD ===
   const spStudentsCount = alertStudents.filter((s) => s.current_score >= 200 || s.has_instant_out).length;
+  const totalSchoolPositivePts = students.reduce((acc, s) => acc + s.total_positive_points, 0);
+  const totalSchoolViolationPts = students.reduce((acc, s) => acc + s.total_violation_points, 0);
 
   return (
     <div className="space-y-6">
@@ -462,8 +492,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 5 KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      {/* 6 KPI Cards (Termasuk Sum Poin Positif / Apresiasi Sekolah) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           onClick={() => setAdminTab("verify")}
           className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-amber-300 shadow-xs transition"
@@ -473,22 +503,39 @@ export default function DashboardPage() {
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-2xl font-extrabold text-amber-600 mt-1">{pendingRecords.length}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Laporan Guru</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Usulan Guru</div>
         </button>
 
         <button
           onClick={() => {
             setAdminTab("history");
-            setPeriodFilter("today");
+            setPeriodFilter("all");
+            setHistoryTypeFilter("redemption");
           }}
-          className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 shadow-xs transition"
+          className="text-left p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 hover:border-emerald-400 shadow-xs transition"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Riwayat Hari Ini</span>
-            <Calendar className="w-4 h-4 text-emerald-600" />
+          <div className="flex items-center justify-between text-xs text-emerald-800 font-semibold">
+            <span>Sum Positif (+)</span>
+            <Award className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">{todayRecordsCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Kejadian hari ini</div>
+          <div className="text-2xl font-extrabold text-emerald-700 mt-1">+{totalSchoolPositivePts}</div>
+          <div className="text-[11px] text-emerald-700 mt-0.5">Apresiasi &amp; Prestasi</div>
+        </button>
+
+        <button
+          onClick={() => {
+            setAdminTab("history");
+            setPeriodFilter("all");
+            setHistoryTypeFilter("violation");
+          }}
+          className="text-left p-4 rounded-2xl bg-rose-50/50 border border-rose-200 hover:border-rose-400 shadow-xs transition"
+        >
+          <div className="flex items-center justify-between text-xs text-rose-800 font-semibold">
+            <span>Sum Negatif (-)</span>
+            <ShieldAlert className="w-4 h-4 text-rose-600" />
+          </div>
+          <div className="text-2xl font-extrabold text-rose-700 mt-1">-{totalSchoolViolationPts}</div>
+          <div className="text-[11px] text-rose-700 mt-0.5">Total Pelanggaran</div>
         </button>
 
         <button
@@ -521,7 +568,7 @@ export default function DashboardPage() {
             <Users className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 mt-1">{students.length}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">7 Kelas Utama</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Riwayat Hari Ini: {todayRecordsCount}</div>
         </Link>
       </div>
 
@@ -570,8 +617,18 @@ export default function DashboardPage() {
                   <div key={rec.id} className="p-4 md:p-5 flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-1.5 flex-1 min-w-[240px]">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono text-xs font-bold">
-                          {rec.is_instant_out ? "INSTANT OUT" : `+${editedPts} pt`}
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${
+                            rec.record_type === "redemption"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}
+                        >
+                          {rec.is_instant_out
+                            ? "INSTANT OUT"
+                            : rec.record_type === "redemption"
+                            ? `🌟 +${editedPts} pt (Apresiasi)`
+                            : `-${editedPts} pt (Pelanggaran)`}
                         </span>
                         <Link href={`/siswa/${stu?.nisn || ""}`} className="text-sm font-bold text-slate-900 hover:underline">
                           {stu?.full_name || "Siswa"} ({stu?.class_name})
@@ -648,6 +705,7 @@ export default function DashboardPage() {
             <div className="divide-y divide-slate-200">
               {alertStudents.map((s) => {
                 const st = getDisiplinStage(s.current_score, s.has_instant_out);
+                const stuWarnCount = warningLogs.filter((w) => w.student_id === s.id).length;
                 const badge =
                   st.tone === "danger"
                     ? "bg-rose-50 text-rose-700 border-rose-200"
@@ -660,13 +718,24 @@ export default function DashboardPage() {
                         <Link href={`/siswa/${s.nisn}`} className="text-sm font-bold text-slate-900 hover:underline">
                           {s.full_name} <span className="text-xs font-normal text-slate-500">• {s.class_name}</span>
                         </Link>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          Pembina: <strong>{st.pembina}</strong> • Skor:{" "}
-                          <span className="font-mono font-bold text-slate-800">{s.current_score}/450</span>
+                        <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                          <span>Pembina: <strong>{st.pembina}</strong></span>
+                          <span>• Positif: <strong className="text-emerald-700 font-mono">+{s.total_positive_points}</strong></span>
+                          <span>• Negatif: <strong className="text-rose-700 font-mono">-{s.total_violation_points}</strong></span>
+                          <span>• Skor: <strong className="text-slate-900 font-mono">{s.current_score}/450</strong></span>
                         </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {stuWarnCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-bold">
+                          <ClipboardCheck className="w-3 h-3" /> {stuWarnCount} Histori Aksi
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                          Belum Ada Konseling
+                        </span>
+                      )}
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge}`}>{st.fullLabel}</span>
                       <button
                         onClick={() => setSpStudent(s)}
@@ -678,7 +747,7 @@ export default function DashboardPage() {
                         href={`/siswa/${s.nisn}`}
                         className="px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-bold hover:bg-blue-800"
                       >
-                        Detail
+                        Konseling &amp; Detail
                       </Link>
                     </div>
                   </div>
@@ -827,10 +896,10 @@ export default function DashboardPage() {
                   Total Kejadian: <strong className="font-mono text-slate-900">{filteredHistoryRecords.length}</strong>
                 </span>
                 <span>
-                  Poin Pelanggaran: <strong className="font-mono text-rose-600">+{historyMetrics.violationPts} pt</strong>
+                  Sum Positif (Apresiasi/Tebus): <strong className="font-mono text-emerald-600">+{historyMetrics.redemptionPts} pt</strong>
                 </span>
                 <span>
-                  Poin Penebusan: <strong className="font-mono text-emerald-600">-{historyMetrics.redemptionPts} pt</strong>
+                  Sum Negatif (Pelanggaran): <strong className="font-mono text-rose-600">-{historyMetrics.violationPts} pt</strong>
                 </span>
               </div>
               <div className="text-[11px] text-slate-500">

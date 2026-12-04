@@ -3,8 +3,9 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, Camera, CheckCircle2, FileSpreadsheet, GraduationCap, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, CheckCircle2, FileSpreadsheet, GraduationCap, MessageCircle, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { getStudentPin } from "@/lib/seed-data";
 import { getDisiplinStage } from "@/lib/disiplin";
 import { compressImageFile } from "@/lib/image-compress";
 import { Avatar } from "@/components/Avatar";
@@ -33,6 +34,7 @@ export default function SiswaListPage() {
   // Clear All Students (Tahun Ajaran Baru) Modal state
   const [clearAllModalOpen, setClearAllModalOpen] = useState(false);
   const [academicTab, setAcademicTab] = useState<"promote" | "clear">("promote");
+  const [resetPointsOnPromote, setResetPointsOnPromote] = useState(false);
   const [confirmKeyword, setConfirmKeyword] = useState("");
   const [clearing, setClearing] = useState(false);
   const [clearErr, setClearErr] = useState("");
@@ -46,6 +48,7 @@ export default function SiswaListPage() {
   const [formGender, setFormGender] = useState<"L" | "P">("L");
   const [formClassId, setFormClassId] = useState("");
   const [formPhone, setFormPhone] = useState("");
+  const [formPin, setFormPin] = useState("");
   const [formActive, setFormActive] = useState(true);
   const [formPhotoBlob, setFormPhotoBlob] = useState<Blob | null>(null);
   const [formPhotoPreview, setFormPhotoPreview] = useState<string | null>(null);
@@ -95,6 +98,7 @@ export default function SiswaListPage() {
     setFormGender("L");
     setFormClassId(classes[0]?.id || "");
     setFormPhone("");
+    setFormPin("");
     setFormActive(true);
     setFormPhotoBlob(null);
     setFormPhotoPreview(null);
@@ -111,6 +115,7 @@ export default function SiswaListPage() {
     setFormGender(s.gender);
     setFormClassId(s.class_id);
     setFormPhone(s.parent_phone_wa || "");
+    setFormPin(getStudentPin(s));
     setFormActive(s.is_active);
     setFormPhotoBlob(null);
     setFormPhotoPreview(s.avatar_url);
@@ -151,10 +156,22 @@ export default function SiswaListPage() {
     setModalOpen(false);
   };
 
+  const shareParentWa = (s: StudentWithScore) => {
+    const pin = getStudentPin(s);
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const magicLink = `${origin}/ortu?nisn=${encodeURIComponent(s.nisn)}&pin=${encodeURIComponent(pin)}`;
+    const text = `Assalamualaikum Bapak/Ibu Orang Tua/Wali dari *${s.full_name}* (Kelas ${s.class_name}).\n\nBerikut akses resmi memantau Poin Prestasi & Kedisiplinan putra/putri Bapak/Ibu di SMK Global Insan:\n👉 Klik langsung tanpa ketik: ${magicLink}\n\n(Atau masukkan NISN: *${s.nisn}* dan PIN Ortu: *${pin}*)`;
+    const cleanPhone = (s.parent_phone_wa || "").replace(/\D/g, "").replace(/^0/, "62");
+    const waUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
   const handleExecutePromote = async () => {
     setClearing(true);
     setClearErr("");
-    const res = await promoteAcademicYear();
+    const res = await promoteAcademicYear({ resetPoints: resetPointsOnPromote });
     setClearing(false);
     if (!res.ok) {
       setClearErr(res.error || "Gagal memproses kenaikan kelas.");
@@ -162,7 +179,9 @@ export default function SiswaListPage() {
     }
     setClearAllModalOpen(false);
     setImportResult(
-      `Sukses Memproses Tahun Ajaran Baru! ${res.countPromoted} siswa naik kelas (X->XI, XI->XII), ${res.countGraduated} siswa lulus. Poin aktif di-reset mulai 0 poin dan riwayat pelanggaran lama tetap aman tersimpan.`
+      resetPointsOnPromote
+        ? `Sukses Tahun Ajaran Baru! ${res.countPromoted} siswa naik kelas, ${res.countGraduated} siswa lulus. Poin aktif di-reset mulai 0 poin dan riwayat lama tetap tersimpan.`
+        : `Sukses Tahun Ajaran Baru! ${res.countPromoted} siswa naik kelas (X->XI, XI->XII), ${res.countGraduated} siswa lulus. Poin tahun sebelumnya DIWARISKAN untuk akumulasi masa sekolah 3–4 tahun.`
     );
   };
 
@@ -193,6 +212,7 @@ export default function SiswaListPage() {
         gender: formGender,
         class_id: formClassId || classes[0]?.id,
         parent_phone_wa: formPhone || null,
+        parent_pin: formPin || null,
         is_active: formActive,
         avatar_file: formPhotoBlob,
         avatar_data_url: formPhotoBlob ? formPhotoPreview : undefined,
@@ -211,6 +231,7 @@ export default function SiswaListPage() {
         gender: formGender,
         class_id: formClassId || classes[0]?.id,
         parent_phone_wa: formPhone || null,
+        parent_pin: formPin || null,
         avatar_file: formPhotoBlob,
         avatar_data_url: formPhotoPreview,
       });
@@ -381,9 +402,11 @@ export default function SiswaListPage() {
                 <th className="px-4 py-3 font-semibold">Siswa / NISN</th>
                 <th className="px-4 py-3 font-semibold">Kelas</th>
                 <th className="px-4 py-3 font-semibold">Wali Kelas</th>
-                <th className="px-4 py-3 font-semibold text-right">Skor</th>
+                <th className="px-3 py-3 font-semibold text-center text-emerald-700">+ Apresiasi</th>
+                <th className="px-3 py-3 font-semibold text-center text-rose-700">- Pelanggaran</th>
+                <th className="px-4 py-3 font-semibold text-right">Skor Akhir</th>
                 <th className="px-4 py-3 font-semibold">Tahapan</th>
-                <th className="px-4 py-3 font-semibold text-right">{user.role === "admin" ? "Aksi" : ""}</th>
+                <th className="px-4 py-3 font-semibold text-right">Aksi &amp; Akun Ortu</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -421,6 +444,24 @@ export default function SiswaListPage() {
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{s.class_name}</td>
                     <td className="px-4 py-3 text-slate-600">{s.wali_kelas_name}</td>
+                    <td className="px-3 py-3 text-center">
+                      {s.total_positive_points > 0 ? (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 font-mono font-bold text-emerald-700">
+                          +{s.total_positive_points}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300 font-mono">0</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-center">
+                      {s.total_violation_points > 0 ? (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 font-mono font-bold text-rose-700">
+                          -{s.total_violation_points}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300 font-mono">0</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right font-mono font-extrabold text-slate-900">{s.current_score}</td>
                     <td className="px-4 py-3">
                       <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge}`}>
@@ -428,27 +469,37 @@ export default function SiswaListPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                      {user.role === "admin" ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => openEditModal(s)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-200 font-semibold transition"
-                          >
-                            <Pencil className="w-3 h-3" /> Edit
-                          </button>
-                          <button
-                            onClick={() => handleDeleteStudent(s)}
-                            title={`Hapus ${s.full_name}`}
-                            className="inline-flex items-center p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center text-slate-400 group-hover:text-blue-600 transition">
-                          <ArrowRight className="w-4 h-4 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition" />
-                        </div>
-                      )}
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => shareParentWa(s)}
+                          title={`Kirim Link Cek Poin WA ke Orang Tua ${s.full_name} (PIN: ${getStudentPin(s)})`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-bold text-[11px] transition"
+                        >
+                          <MessageCircle className="w-3 h-3" /> WA Ortu
+                        </button>
+                        {user.role === "admin" ? (
+                          <>
+                            <button
+                              onClick={() => openEditModal(s)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-200 font-semibold transition"
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteStudent(s)}
+                              title={`Hapus ${s.full_name}`}
+                              className="inline-flex items-center p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <div className="inline-flex items-center text-slate-400 group-hover:text-blue-600 transition pl-1">
+                            <ArrowRight className="w-4 h-4 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition" />
+                          </div>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -525,14 +576,18 @@ export default function SiswaListPage() {
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">NIS (Opsional)</label>
                   <input value={formNis} onChange={(e) => setFormNis(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono" />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">WA Orang Tua (Opsional)</label>
+                  <label className="block font-semibold mb-1">WA Ortu</label>
                   <input value={formPhone} onChange={(e) => setFormPhone(e.target.value)} placeholder="08..." className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">PIN Ortu (4 Digit)</label>
+                  <input value={formPin} onChange={(e) => setFormPin(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Otomatis" className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold" />
                 </div>
               </div>
 
@@ -646,25 +701,65 @@ export default function SiswaListPage() {
             {academicTab === "promote" ? (
               <div className="space-y-3.5">
                 <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-indigo-950 space-y-2 leading-relaxed">
-                  <div className="font-bold flex items-center gap-1.5 text-indigo-900">
-                    <CheckCircle2 className="w-4 h-4 text-indigo-600" />
-                    Ketentuan Kenaikan Kelas &amp; Pemutihan Poin:
+                    <div className="font-bold flex items-center gap-1.5 text-indigo-900">
+                      <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+                      Ketentuan Kenaikan Kelas &amp; Masa Berlaku Poin 3–4 Tahun:
+                    </div>
+                    <ul className="list-disc list-inside space-y-1.5 text-[11px] text-indigo-900">
+                      <li>
+                        <strong>Kelas X naik ke Kelas XI</strong> (otomatis disesuaikan ke rombel kelas XI sesuai jurusannya).
+                      </li>
+                      <li>
+                        <strong>Kelas XI naik ke Kelas XII</strong> (otomatis disesuaikan ke rombel kelas XII).
+                      </li>
+                      <li>
+                        <strong>Kelas XII dinyatakan Lulus</strong> (status menjadi Alumni / Nonaktif).
+                      </li>
+                    </ul>
+
+                    <div className="pt-2 space-y-2">
+                      <label
+                        onClick={() => setResetPointsOnPromote(false)}
+                        className={`p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer ${
+                          !resetPointsOnPromote ? "bg-emerald-100/80 border-emerald-400 text-emerald-950" : "bg-white border-slate-200 text-slate-700"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          checked={!resetPointsOnPromote}
+                          onChange={() => setResetPointsOnPromote(false)}
+                          className="mt-0.5"
+                        />
+                        <div>
+                          <div className="font-bold text-[11px]">
+                            📌 Wariskan &amp; Akumulasi Poin ke Tahun Berikutnya (Standar Kebijakan 3–4 Tahun)
+                          </div>
+                          <div className="text-[10px] opacity-90">
+                            Poin pelanggaran &amp; prestasi Kelas X–XI diwariskan berlanjut ke kelas di atasnya sebagai bahan pertimbangan kebijakan sekolah.
+                          </div>
+                        </div>
+                      </label>
+
+                      <label
+                        onClick={() => setResetPointsOnPromote(true)}
+                        className={`p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer ${
+                          resetPointsOnPromote ? "bg-amber-100/80 border-amber-400 text-amber-950" : "bg-white border-slate-200 text-slate-700"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          checked={resetPointsOnPromote}
+                          onChange={() => setResetPointsOnPromote(true)}
+                          className="mt-0.5"
+                        />
+                        <div>
+                          <div className="font-bold text-[11px]">
+                            ✨ Putihkan Skor Tahun Aktif ke 0 (Riwayat Lama Tetap Abadi di Buku Siswa)
+                          </div>
+                        </div>
+                      </label>
+                    </div>
                   </div>
-                  <ul className="list-disc list-inside space-y-1.5 text-[11px] text-indigo-900">
-                    <li>
-                      <strong>Kelas X naik ke Kelas XI</strong> (otomatis disesuaikan ke rombel kelas XI sesuai jurusannya).
-                    </li>
-                    <li>
-                      <strong>Kelas XI naik ke Kelas XII</strong> (otomatis disesuaikan ke rombel kelas XII).
-                    </li>
-                    <li>
-                      <strong>Kelas XII dinyatakan Lulus</strong> (status menjadi Alumni / Nonaktif).
-                    </li>
-                    <li className="text-emerald-800 font-semibold bg-emerald-100/70 p-2 rounded-xl border border-emerald-200 list-none mt-1">
-                      ✨ <strong>Poin aktif di-reset mulai dari 0 poin</strong> untuk tahun ajaran baru, namun <strong>seluruh catatan riwayat pelanggaran dan pembinaan masa lalu tetap tersimpan utuh di buku profil siswa</strong>!
-                    </li>
-                  </ul>
-                </div>
 
                 {clearErr && (
                   <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">

@@ -64,9 +64,26 @@ export default function HomePage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Masukkan 10-digit NISN atau minimal 3 huruf Nama Siswa (contoh: 0086315460 atau Abdul)..."
+            placeholder="Masukkan 10-digit NISN atau minimal 3 huruf Nama Siswa (contoh: Agam, Febri, atau Abdul)..."
             className="w-full pl-11 pr-4 py-3.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm transition"
           />
+        </div>
+
+        {/* Banner Khusus Orang Tua & Keamanan */}
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-emerald-950 space-y-0.5">
+            <div className="font-extrabold">👨‍👩‍👦 Bapak/Ibu Orang Tua / Wali Murid?</div>
+            <p className="text-emerald-800">
+              Gunakan <strong>Portal Mudah Orang Tua</strong> (cukup masukkan Nama/NISN &amp; 4 angka PIN Anak) untuk memantau poin prestasi &amp; kedisiplinan anak Anda secara pribadi.
+            </p>
+          </div>
+          <Link
+            href="/ortu"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition shadow-xs shrink-0"
+          >
+            Buka Akun Cek Anak (Ortu)
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </section>
 
@@ -113,11 +130,21 @@ export default function HomePage() {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {s.total_positive_points > 0 && (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs font-bold">
+                            🌟 +{s.total_positive_points}
+                          </span>
+                        )}
+                        {s.total_violation_points > 0 && (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono text-xs font-bold">
+                            -{s.total_violation_points}
+                          </span>
+                        )}
                         <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass}`}>
                           {st.shortLabel}
                         </span>
-                        <span className="font-mono text-sm font-bold text-slate-900">{s.current_score} pt</span>
+                        <span className="font-mono text-sm font-bold text-slate-900">Skor: {s.current_score}</span>
                         <ArrowRight className="w-4 h-4 text-blue-700" />
                       </div>
                     </Link>

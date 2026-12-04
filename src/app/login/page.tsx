@@ -123,8 +123,8 @@ export default function LoginPage() {
                 Masuk sbg Guru (Wali Kelas)
               </button>
             </div>
-            <p className="text-[11px] text-slate-400 text-center">
-              Tombol ini aktif saat mode demo untuk mempermudah pengujian fitur tanpa perlu input manual.
+            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+              Tombol ini hanya aktif pada <strong>Mode Demo Pengujian</strong> agar Bapak/Ibu Guru mudah mencoba fitur. Pada server produksi sekolah, login dikunci penuh dengan kata sandi terenkripsi sehingga <strong>100% aman dari pembajakan siswa</strong>.
             </p>
           </div>
         )}

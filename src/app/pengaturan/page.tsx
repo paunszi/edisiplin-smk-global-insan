@@ -18,6 +18,9 @@ export default function PengaturanPage() {
     rules,
     staffList,
     classes,
+    schoolAccessCode,
+    updateSchoolAccessCode,
+    lockGate,
     addRule,
     toggleRuleActive,
     deleteRule,
@@ -78,6 +81,8 @@ export default function PengaturanPage() {
   const [clsYear, setClsYear] = useState("2026/2027");
   const [clsWali, setClsWali] = useState("");
   const [clsErr, setClsErr] = useState("");
+  const [gateInput, setGateInput] = useState(schoolAccessCode);
+  const [gateMsg, setGateMsg] = useState("");
 
   const filteredStaffList = useMemo(() => {
     return staffList.filter((st) => {
@@ -328,6 +333,55 @@ export default function PengaturanPage() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* KARTU KEAMANAN GERBANG AWAL WEBSITE */}
+      <div className="bg-white border border-blue-200 rounded-2xl p-4 md:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1 max-w-xl">
+          <div className="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
+            <KeyRound className="w-4 h-4 text-blue-700" />
+            Proteksi Kode Gerbang Awal Website (Mencegah Data Siswa Tersebar ke Luar Sekolah)
+          </div>
+          <p className="text-xs text-slate-600">
+            Pengunjung baru wajib memasukkan kode ini sebelum dapat melihat pencarian siswa. Orang tua dapat langsung mengakses <strong>/ortu</strong> dengan PIN khusus masing-masing anak.
+          </p>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const res = updateSchoolAccessCode(gateInput);
+            setGateMsg(res.ok ? "Kode gerbang berhasil diperbarui!" : res.error || "Gagal menyimpan.");
+            setTimeout(() => setGateMsg(""), 2500);
+          }}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <input
+            type="text"
+            value={gateInput}
+            onChange={(e) => setGateInput(e.target.value.toUpperCase())}
+            className="w-36 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-mono text-xs font-extrabold uppercase tracking-wider"
+            placeholder="SMKGI2026"
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition"
+          >
+            Simpan Kode
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm("Ingin menguji tampilan Gerbang Password Awal? Anda perlu logout untuk melihat layar gerbang.")) {
+                lockGate();
+              }
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+          >
+            Reset Sesi Gerbang
+          </button>
+          {gateMsg && <span className="text-xs font-bold text-emerald-700">{gateMsg}</span>}
+        </form>
       </div>
 
       {/* TAB 1: STAFF (TEACHERS / ADMIN) & CLASSES */}

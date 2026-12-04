@@ -3,12 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, ClipboardPlus, LayoutDashboard, LogIn, LogOut, Menu, Settings, ShieldCheck, Users, X } from "lucide-react";
+import { BookOpen, ClipboardPlus, LayoutDashboard, Lock, LogIn, LogOut, Menu, Settings, ShieldCheck, Users, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { RulesModal } from "@/components/RulesModal";
 
 export function Navbar() {
-  const { user, mode, pendingCount, logout } = useApp();
+  const { user, mode, pendingCount, logout, lockGate } = useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -79,7 +79,7 @@ export function Navbar() {
                 </Link>
                 <Link href="/catat" className={navLinkClass("/catat")}>
                   <ClipboardPlus className="w-3.5 h-3.5" />
-                  {user.role === "admin" ? "Catat / Tebus" : "Lapor Pelanggaran"}
+                  {user.role === "admin" ? "Catat / Tebus" : "Catat / Lapor Poin"}
                 </Link>
                 <Link href="/siswa" className={navLinkClass("/siswa")}>
                   <Users className="w-3.5 h-3.5" />
@@ -108,12 +108,33 @@ export function Navbar() {
               </>
             ) : (
               <>
+                <Link
+                  href="/ortu"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                    pathname === "/ortu"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  }`}
+                >
+                  👨‍👩‍👦 Portal Ortu
+                </Link>
                 <button
                   onClick={() => setRulesOpen(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  Tata Tertib &amp; Penebusan
+                  Tata Tertib
+                </button>
+                <button
+                  onClick={() => {
+                    lockGate();
+                    router.push("/");
+                  }}
+                  title="Kunci kembali gerbang akses web sekolah"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Kunci
                 </button>
                 <Link
                   href="/login"
@@ -145,7 +166,7 @@ export function Navbar() {
                   <LayoutDashboard className="w-4 h-4" /> Dashboard {user.role === "admin" && pendingCount > 0 ? `(${pendingCount} Pending)` : ""}
                 </Link>
                 <Link href="/catat" onClick={() => setMobileOpen(false)} className={navLinkClass("/catat")}>
-                  <ClipboardPlus className="w-4 h-4" /> {user.role === "admin" ? "Catat / Tebus Poin" : "Lapor Pelanggaran"}
+                  <ClipboardPlus className="w-4 h-4" /> {user.role === "admin" ? "Catat / Tebus Poin" : "Catat / Lapor Poin"}
                 </Link>
                 <Link href="/siswa" onClick={() => setMobileOpen(false)} className={navLinkClass("/siswa")}>
                   <Users className="w-4 h-4" /> Daftar 93 Siswa
@@ -170,11 +191,28 @@ export function Navbar() {
               </>
             ) : (
               <>
+                <Link
+                  href="/ortu"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full py-2 text-center rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                >
+                  👨‍👩‍👦 Portal Cek Poin Anak (Khusus Ortu)
+                </Link>
                 <button
                   onClick={() => { setRulesOpen(true); setMobileOpen(false); }}
                   className="w-full py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700"
                 >
                   📖 Tata Tertib &amp; Cara Tebus Poin
+                </button>
+                <button
+                  onClick={() => {
+                    lockGate();
+                    setMobileOpen(false);
+                    router.push("/");
+                  }}
+                  className="w-full py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  🔒 Kunci Gerbang Akses Web
                 </button>
                 <Link
                   href="/login"
